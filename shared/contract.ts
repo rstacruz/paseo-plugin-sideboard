@@ -5,6 +5,7 @@ export const docEntrySchema = z.object({
   path: z.string(),
   name: z.string(),
   directory: z.string(),
+  relativePath: z.string().nullable().default(null),
   kind: z.enum(["markdown", "html"]),
   title: z.string().nullable(),
   sources: z.array(z.enum(["mentioned", "written"])),
@@ -49,6 +50,7 @@ export const imageEntrySchema = z.object({
   path: z.string(),
   name: z.string(),
   directory: z.string(),
+  relativePath: z.string().nullable().default(null),
   sources: z.array(imageSourceSchema),
   lastActivityAt: z.string(),
 });

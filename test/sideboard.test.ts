@@ -77,6 +77,7 @@ function entry(
     path: filePath,
     name: filePath.split("/").pop() ?? filePath,
     directory: filePath.slice(0, filePath.lastIndexOf("/")) || "/",
+    relativePath: null,
     kind: "markdown" as const,
     title,
     sources,
@@ -525,6 +526,7 @@ async function main() {
       assert.equal(found.kind, "markdown");
       assert.equal(found.title, "Doc title");
       assert.equal(found.directory, dir);
+      assert.equal(found.relativePath, "doc.md");
       const plain = await materializeCandidate({ path: "plain.md", source: "mentioned", timestamp: T0 }, dir);
       assert.equal(plain?.title, null);
       const page = await materializeCandidate({ path: "page.html", source: "mentioned", timestamp: T0 }, dir);
@@ -1188,13 +1190,14 @@ async function main() {
       const images = await collectImageEntries(entries, { cwd: dir, toolCalls: contexts });
       const byPath = new Map(images.map((image) => [image.path, image]));
       const merged = mergeImages(
-        new Map([[named, { path: named, name: "named.png", directory: dir, sources: ["mentioned"], lastActivityAt: T0 }]]),
-        [{ path: named, name: "named.png", directory: dir, sources: ["tool"], lastActivityAt: T1 }],
+        new Map([[named, { path: named, name: "named.png", directory: dir, relativePath: "named.png", sources: ["mentioned"], lastActivityAt: T0 }]]),
+        [{ path: named, name: "named.png", directory: dir, relativePath: "named.png", sources: ["tool"], lastActivityAt: T1 }],
       );
       assert.deepEqual(serializeImages(merged), [
-        { path: named, name: "named.png", directory: dir, sources: ["mentioned", "tool"], lastActivityAt: T1 },
+        { path: named, name: "named.png", directory: dir, relativePath: "named.png", sources: ["mentioned", "tool"], lastActivityAt: T1 },
       ]);
       assert.equal(byPath.size, 6);
+      assert.equal(byPath.get(named)?.relativePath, "named.png");
       assert.deepEqual(byPath.get(named)?.sources, ["mentioned"]);
       assert.deepEqual(byPath.get(second)?.sources, ["mentioned", "tool"]);
       assert.deepEqual(byPath.get(guide)?.sources, ["tool"]);

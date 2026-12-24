@@ -28,7 +28,7 @@ import {
   serializeImages,
   type ToolCallImageContext,
 } from "./image-candidates";
-import { collapseHomePath, resolveCandidate } from "./paths";
+import { collapseHomePath, resolveCandidate, workspaceRelativePath } from "./paths";
 import {
   createPullRequestMetadataResolver,
   type PullRequestMetadata,
@@ -249,6 +249,7 @@ export async function materializeCandidate(candidate: DocCandidate, cwd: string 
     path: resolved,
     name: path.basename(resolved),
     directory: collapseHomePath(path.dirname(resolved)),
+    relativePath: workspaceRelativePath(resolved, cwd),
     kind,
     title,
     sources: [candidate.source],
@@ -272,6 +273,7 @@ export function mergeEntries(base: ReadonlyMap<string, DocEntry>, incoming: read
       kind: entry.kind,
       name: entry.name,
       directory: entry.directory,
+      relativePath: entry.relativePath,
       title: entry.title,
       sources,
       lastActivityAt:

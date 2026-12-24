@@ -8,7 +8,7 @@ import {
   useSubscription,
   useWorkspaceLayout,
 } from "@getpaseo/plugin/client";
-import { Icon, Loading, ScrollView } from "@getpaseo/plugin/client/ui";
+import { copyText, Icon, Loading, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { z } from "zod";
@@ -44,6 +44,7 @@ const agentIdParam = z.string().min(1);
 const EMPTY_IDS: readonly string[] = [];
 const MENU_W = 200;
 const MENU_ITEM_H = 30;
+const MENU_DIVIDER_H = 9;
 const MERGED_COLOR = "#8b5cf6";
 const VIEW_TOGGLE_SIZE = 22;
 const ROW_MENU_SIZE = 28;
@@ -293,6 +294,12 @@ function SideboardList({
   openInPaseo?: (url: string) => void;
 }) {
   const workspaceLayout = useWorkspaceLayout(workspaceId);
+  const toast = useToast();
+  const copy = (text: string, message: string) =>
+    void copyText(text).then(
+      () => toast.show(message),
+      () => toast.error("Copy failed"),
+    );
   const refreshSideboard = useRpc(sideboardRefresh);
   const [refreshing, setRefreshing] = useState(false);
   const [snapshot, setSnapshot] = useState<SideboardSnapshot | null>(null);
@@ -600,37 +607,78 @@ function SideboardList({
     menu && menu.target.kind !== "file" && menu.target.kind !== "image"
       ? menu.target.entry.url
       : null;
-  const menuItems: MenuEntry[] = menu
+  const menuFilePath =
+    menu && (menu.target.kind === "file" || menu.target.kind === "image")
+      ? menu.target.entry.path
+      : null;
+  const menuRelativePath =
+    menu && (menu.target.kind === "file" || menu.target.kind === "image")
+      ? menu.target.entry.relativePath
+      : null;
+  const menuGroups: MenuEntry[][] = menu
     ? [
-        ...(openInPaseo && menuUrl
-          ? [
-              {
-                icon: "Globe",
-                label: "Open in Paseo",
-                onPress: () => openInPaseo(menuUrl),
-              },
-            ]
-          : []),
-        ...(menuUrl
-          ? [
-              {
-                icon: "ExternalLink",
-                label: "Open in default browser",
-                onPress: () => {
-                  void openExternalUrl(menuUrl).catch((error) => {
-                    console.error("[paseo-sideboard] could not open link:", error);
-                  });
+        [
+          ...(openInPaseo && menuUrl
+            ? [
+                {
+                  icon: "Globe",
+                  label: "Open in Paseo",
+                  onPress: () => openInPaseo(menuUrl),
                 },
-              },
-            ]
-          : []),
-        {
-          icon: menuPinned ? "PinOff" : "Pin",
-          label: menuPinned ? "Unpin" : "Pin",
-          onPress: () => setPinned(menu.target, !menuPinned),
-        },
-        { icon: "X", label: "Remove from sideboard", onPress: () => remove(menu.target) },
-      ]
+              ]
+            : []),
+          ...(menuUrl
+            ? [
+                {
+                  icon: "ExternalLink",
+                  label: "Open in default browser",
+                  onPress: () => {
+                    void openExternalUrl(menuUrl).catch((error) => {
+                      console.error("[paseo-sideboard] could not open link:", error);
+                    });
+                  },
+                },
+              ]
+            : []),
+        ],
+        [
+          ...(menuUrl
+            ? [
+                {
+                  icon: "Copy",
+                  label: "Copy URL",
+                  onPress: () => copy(menuUrl, "URL copied"),
+                },
+              ]
+            : []),
+          ...(menuFilePath
+            ? [
+                {
+                  icon: "Copy",
+                  label: "Copy absolute path",
+                  onPress: () => copy(menuFilePath, "Absolute path copied"),
+                },
+              ]
+            : []),
+          ...(menuRelativePath
+            ? [
+                {
+                  icon: "Copy",
+                  label: "Copy relative path",
+                  onPress: () => copy(menuRelativePath, "Relative path copied"),
+                },
+              ]
+            : []),
+        ],
+        [
+          {
+            icon: menuPinned ? "PinOff" : "Pin",
+            label: menuPinned ? "Unpin" : "Pin",
+            onPress: () => setPinned(menu.target, !menuPinned),
+          },
+          { icon: "X", label: "Remove from sideboard", onPress: () => remove(menu.target) },
+        ],
+      ].filter((group) => group.length > 0)
     : [];
 
   return (
@@ -838,7 +886,7 @@ function SideboardList({
           theme={theme}
           colors={colors}
           menu={menu}
-          items={menuItems}
+          groups={menuGroups}
           size={size}
           onClose={closeMenu}
         />
@@ -1512,14 +1560,14 @@ function MenuLayer({
   theme,
   colors,
   menu,
-  items,
+  groups,
   size,
   onClose,
 }: {
   theme: PluginTheme;
   colors: { hover: string; active: string };
   menu: MenuState;
-  items: MenuEntry[];
+  groups: MenuEntry[][];
   size: { width: number; height: number };
   onClose: () => void;
 }) {
@@ -1542,7 +1590,9 @@ function MenuLayer({
     };
   }, [onClose]);
 
-  const height = items.length * MENU_ITEM_H + 10;
+  const itemCount = groups.reduce((count, group) => count + group.length, 0);
+  const dividerCount = Math.max(0, groups.length - 1);
+  const height = itemCount * MENU_ITEM_H + dividerCount * MENU_DIVIDER_H + 10;
   const left = Math.max(6, Math.min(menu.x, size.width - MENU_W - 6));
   const top = Math.max(6, Math.min(menu.y, size.height - height - 6));
 
@@ -1568,17 +1618,31 @@ function MenuLayer({
           boxShadow: "0 8px 24px rgba(0,0,0,0.25)",
         }}
       >
-        {items.map((item) => (
-          <MenuItem
-            key={item.label}
-            theme={theme}
-            colors={colors}
-            item={item}
-            onPress={() => {
-              onClose();
-              item.onPress();
-            }}
-          />
+        {groups.map((group, groupIndex) => (
+          <View key={groupIndex}>
+            {groupIndex > 0 ? (
+              <View
+                style={{
+                  height: 1,
+                  marginVertical: 4,
+                  marginHorizontal: 4,
+                  backgroundColor: theme.colors.border,
+                }}
+              />
+            ) : null}
+            {group.map((item) => (
+              <MenuItem
+                key={item.label}
+                theme={theme}
+                colors={colors}
+                item={item}
+                onPress={() => {
+                  onClose();
+                  item.onPress();
+                }}
+              />
+            ))}
+          </View>
         ))}
       </View>
     </>

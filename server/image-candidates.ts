@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { ImageEntry, ImageSource } from "../shared/contract";
 import { extractImageMentions, extractInlineImages, isImagePath } from "../shared/images";
 import { normalizeMentionTarget } from "../shared/mentions";
-import { collapseHomePath, resolveCandidate } from "./paths";
+import { collapseHomePath, resolveCandidate, workspaceRelativePath } from "./paths";
 
 const IMAGE_SOURCE_ORDER: readonly ImageSource[] = ["mentioned", "tool", "uploaded"];
 
@@ -159,14 +159,20 @@ export async function collectImageEntries(
     }
   }
 
-  return [...mergeImages(new Map(), candidates.map(toImageEntry)).values()];
+  return [
+    ...mergeImages(
+      new Map(),
+      candidates.map((candidate) => toImageEntry(candidate, cwd)),
+    ).values(),
+  ];
 }
 
-function toImageEntry(candidate: ImageCandidate): ImageEntry {
+function toImageEntry(candidate: ImageCandidate, cwd: string | null): ImageEntry {
   return {
     path: candidate.path,
     name: path.basename(candidate.path),
     directory: collapseHomePath(path.dirname(candidate.path)),
+    relativePath: workspaceRelativePath(candidate.path, cwd),
     sources: [candidate.source],
     lastActivityAt: candidate.timestamp,
   };
@@ -190,6 +196,7 @@ export function mergeImages(
       ...existing,
       name: entry.name,
       directory: entry.directory,
+      relativePath: entry.relativePath,
       sources,
       lastActivityAt:
         entry.lastActivityAt > existing.lastActivityAt ? entry.lastActivityAt : existing.lastActivityAt,

@@ -8,6 +8,21 @@ export function collapseHomePath(directory: string) {
   return directory;
 }
 
+/** Forward-slash path relative to the workspace root, or null when outside it. */
+export function workspaceRelativePath(filePath: string, root: string | null) {
+  if (!root) return null;
+  const relative = path.relative(root, filePath);
+  if (
+    !relative ||
+    relative === ".." ||
+    relative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relative)
+  ) {
+    return null;
+  }
+  return relative.split(path.sep).join("/");
+}
+
 export function resolveCandidate(raw: string, cwd: string | null) {
   let value = raw.trim();
   if (!value) return null;
