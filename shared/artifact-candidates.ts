@@ -1,5 +1,6 @@
 import type { PluginWorkspaceSnapshot } from "@getpaseo/plugin";
 import { artifactTitle, artifactKey } from "./artifacts";
+import { pullRequestReference } from "./pull-requests";
 import type {
   ArtifactCandidate,
   ArtifactOrigin,
@@ -49,14 +50,6 @@ export function artifactOriginFromWorkspace(workspace: ArtifactWorkspace | null)
     projectName: workspace.projectDisplayName,
     branch: workspace.branch,
   };
-}
-
-function pullRequestReference(
-  entry: Pick<PullRequestEntry, "url" | "prefix" | "number" | "projectPath" | "forgeLabel">,
-) {
-  const number = entry.number === null ? "" : `${entry.prefix}${entry.number}`;
-  const repo = entry.projectPath ?? entry.forgeLabel;
-  return `${repo}${number ? ` ${number}` : ""}`.trim() || entry.url;
 }
 
 export function artifactKeyForTarget(target: ArtifactTarget) {

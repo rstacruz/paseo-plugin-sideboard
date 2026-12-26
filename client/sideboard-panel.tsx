@@ -33,6 +33,7 @@ import {
   artifactOriginFromWorkspace,
 } from "../shared/artifact-candidates";
 import { simplifiedLinkUrl } from "../shared/links";
+import { pullRequestReference } from "../shared/pull-requests";
 import {
   applyPinChanges,
   filePinKey,
@@ -166,9 +167,7 @@ interface RowStatus {
 }
 
 function pullRequestRowText(entry: PullRequestEntry) {
-  const number = entry.number === null ? "" : `${entry.prefix}${entry.number}`;
-  const repo = entry.projectPath ?? entry.forgeLabel;
-  const reference = `${repo}${number ? ` ${number}` : ""}`.trim() || entry.url;
+  const reference = pullRequestReference(entry);
   return { title: entry.title ?? reference, subtitle: entry.title ? reference : "" };
 }
 
