@@ -239,12 +239,6 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       lineHeight: 18,
       fontWeight: "500",
     },
-    rowMenuItemDangerText: {
-      color: colors.statusDanger,
-      fontSize: compact ? 14 : 13,
-      lineHeight: 18,
-      fontWeight: "500",
-    },
     rowMenuDivider: {
       height: 1,
       marginVertical: 4,
@@ -423,13 +417,6 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       paddingVertical: 7,
     },
     buttonText: { color: colors.foreground, fontSize: 12, lineHeight: 16, fontWeight: "500" },
-    dangerButton: { borderColor: colors.statusDanger },
-    dangerButtonText: {
-      color: colors.statusDanger,
-      fontSize: 12,
-      lineHeight: 16,
-      fontWeight: "500",
-    },
     disabledButton: { opacity: 0.5 },
     emptyState: {
       alignItems: "center",
@@ -1332,8 +1319,8 @@ function RemoveArtifactMenuItem({
         removing && styles.disabledButton,
       ]}
     >
-      <Icon name="Trash2" size={14} color={theme.colors.statusDanger} />
-      <Text style={styles.rowMenuItemDangerText}>
+      <Icon name="Trash2" size={14} color={theme.colors.foreground} />
+      <Text style={styles.rowMenuItemText}>
         {removing ? "Removing…" : "Remove from artifacts"}
       </Text>
     </Pressable>
@@ -1524,10 +1511,10 @@ function ArtifactDetailPane({
           accessibilityState={{ disabled: removing }}
           disabled={removing}
           onPress={() => onRemove(entry)}
-          style={[styles.button, styles.dangerButton, removing && styles.disabledButton]}
+          style={[styles.button, removing && styles.disabledButton]}
         >
-          <Icon name="Trash2" size={14} color={theme.colors.statusDanger} />
-          <Text style={styles.dangerButtonText}>
+          <Icon name="Trash2" size={14} color={theme.colors.foreground} />
+          <Text style={styles.buttonText}>
             {removing ? "Removing…" : "Remove from artifacts"}
           </Text>
         </Pressable>
