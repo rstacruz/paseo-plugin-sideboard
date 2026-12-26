@@ -1,7 +1,7 @@
 {
   "id": "paseo-sideboard",
   "name": "Sideboard",
-  "description": "Sidebar panel listing pull requests, tickets, files, images, and links from the conversation.",
+  "description": "Sidebar panel listing pull requests, tickets, files, images, and links from the conversation, plus a host-wide Artifacts catalog.",
   "license": "MIT",
   "icon": "assets/icon.png",
   "media": [
