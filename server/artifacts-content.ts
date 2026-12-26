@@ -59,20 +59,24 @@ async function readImage(filePath: string): Promise<ArtifactReadResult> {
   const mime = imageMimeType(filePath);
   if (!mime) return { ok: false, error: "Unsupported image type" };
   try {
-    const stat = await fs.stat(filePath);
-    if (!stat.isFile()) return { ok: false, error: "Artifact is not a file" };
-    if (stat.size > MAX_ARTIFACT_IMAGE_BYTES) {
-      return { ok: false, error: "Image is too large to preview" };
+    const handle = await fs.open(filePath, "r");
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile()) return { ok: false, error: "Artifact is not a file" };
+      if (stat.size > MAX_ARTIFACT_IMAGE_BYTES) {
+        return { ok: false, error: "Image is too large to preview" };
+      }
+      const buffer = Buffer.alloc(stat.size);
+      const { bytesRead } = await handle.read(buffer, 0, buffer.byteLength, 0);
+      const bytes = buffer.subarray(0, bytesRead);
+      return {
+        ok: true,
+        kind: "image",
+        dataUrl: `data:${mime};base64,${bytes.toString("base64")}`,
+      };
+    } finally {
+      await handle.close();
     }
-    const bytes = await fs.readFile(filePath);
-    if (bytes.byteLength > MAX_ARTIFACT_IMAGE_BYTES) {
-      return { ok: false, error: "Image is too large to preview" };
-    }
-    return {
-      ok: true,
-      kind: "image",
-      dataUrl: `data:${mime};base64,${bytes.toString("base64")}`,
-    };
   } catch (error) {
     return readError(error instanceof Error ? error : new Error(String(error)));
   }

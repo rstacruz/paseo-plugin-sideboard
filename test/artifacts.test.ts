@@ -44,6 +44,10 @@ import { collapseHomePath } from "../server/paths";
 const T1 = "2026-12-26T10:15:00.000Z";
 const T2 = "2026-12-27T09:30:00.000Z";
 
+function localIso(year: number, monthIndex: number, day: number, hour = 12) {
+  return new Date(year, monthIndex, day, hour).toISOString();
+}
+
 const ORIGIN: ArtifactOrigin = {
   workspaceId: "ws_auth",
   workspaceName: "Auth refactor",
@@ -226,7 +230,7 @@ async function main() {
       title: "Auth refactor plan",
       path: "/home/rsc/Dev/acme/mobile-app/docs/auth/auth-plan.md",
       folder: "~/Dev/acme/mobile-app/docs/auth",
-      addedAt: "2026-12-26T10:15:00.000Z",
+      addedAt: localIso(2026, 11, 26, 10),
     });
     const image = makeEntry({
       key: "image:/home/rsc/Dev/acme/mobile-app/docs/auth/screens/login-states.png",
@@ -234,7 +238,7 @@ async function main() {
       title: "login-states.png",
       path: "/home/rsc/Dev/acme/mobile-app/docs/auth/screens/login-states.png",
       folder: "~/Dev/acme/mobile-app/docs/auth/screens",
-      addedAt: "2026-11-20T09:00:00.000Z",
+      addedAt: localIso(2026, 10, 20, 9),
     });
     const pr = makeEntry({
       key: "pr:https://github.com/acme/mobile-app/pull/128",
@@ -243,7 +247,7 @@ async function main() {
       path: null,
       url: "https://github.com/acme/mobile-app/pull/128",
       folder: null,
-      addedAt: "2026-12-25T15:00:00.000Z",
+      addedAt: localIso(2026, 11, 25, 15),
     });
     const link = makeEntry({
       key: "link:https://example.com/design",
@@ -253,7 +257,7 @@ async function main() {
       url: "https://example.com/design",
       folder: null,
       origin: NO_WORKSPACE_ORIGIN,
-      addedAt: "2026-12-01T08:00:00.000Z",
+      addedAt: localIso(2026, 11, 1, 8),
     });
     const ticket = makeEntry({
       key: "ticket:https://linear.app/acme/issue/ENG-123",
@@ -263,11 +267,11 @@ async function main() {
       url: "https://linear.app/acme/issue/ENG-123",
       folder: null,
       origin: OTHER_ORIGIN,
-      addedAt: "2026-11-05T12:00:00.000Z",
+      addedAt: localIso(2026, 10, 5, 12),
     });
     const entries = [file, image, pr, link, ticket];
 
-    assert.equal(artifactDateGroup("2026-12-26T10:15:00.000Z"), "December 2026");
+    assert.equal(artifactDateGroup(localIso(2026, 11, 26, 10)), "December 2026");
     assert.equal(artifactDateGroup("not-a-date"), "Unknown date");
 
     const dateNewest = groupArtifacts(entries, { group: "date", sort: "newest" });

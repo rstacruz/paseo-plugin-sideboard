@@ -5,18 +5,25 @@ import type {
   ArtifactOrigin,
   ArtifactSort,
 } from "./contract";
+import {
+  filePinKey,
+  imagePinKey,
+  linkPinKey,
+  pullRequestPinKey,
+  ticketPinKey,
+} from "./pins";
 
 export const ARTIFACT_LINKS_GROUP = "Links & references";
 export const ARTIFACT_NO_FOLDER_GROUP = "Unknown folder";
 export const ARTIFACT_NO_WORKSPACE_GROUP = "No workspace";
 export const ARTIFACT_UNKNOWN_DATE_GROUP = "Unknown date";
 
-const KEY_PREFIX: Readonly<Record<ArtifactEntry["kind"], string>> = {
-  file: "file",
-  image: "image",
-  pullRequest: "pr",
-  ticket: "ticket",
-  link: "link",
+const KEY_BUILDERS: Readonly<Record<ArtifactEntry["kind"], (location: string) => string>> = {
+  file: filePinKey,
+  image: imagePinKey,
+  pullRequest: pullRequestPinKey,
+  ticket: ticketPinKey,
+  link: linkPinKey,
 };
 
 const MONTHS = [
@@ -42,7 +49,7 @@ export function isFileArtifactKind(kind: ArtifactEntry["kind"]) {
 export function artifactKey(input: Pick<ArtifactEntry, "kind" | "path" | "url">) {
   const location = artifactLocation(input);
   if (!location) throw new Error(`Artifact ${input.kind} is missing a location`);
-  return `${KEY_PREFIX[input.kind]}:${location}`;
+  return KEY_BUILDERS[input.kind](location);
 }
 
 /** File/image paths resolve to `path`; URL kinds resolve to `url` */
@@ -80,12 +87,12 @@ export function validateArtifactCandidate(
       return { ok: false, error: `${kind} artifact path must be absolute` };
     }
     if (url !== null) return { ok: false, error: `${kind} artifacts must not include a url` };
-    return { ok: true, key: `${KEY_PREFIX[kind]}:${path}` };
+    return { ok: true, key: artifactKey({ kind, path, url }) };
   }
   if (!url) return { ok: false, error: `${kind} artifacts require a url` };
   if (!isHttpUrl(url)) return { ok: false, error: `${kind} artifact url must use http or https` };
   if (path !== null) return { ok: false, error: `${kind} artifacts must not include a path` };
-  return { ok: true, key: `${KEY_PREFIX[kind]}:${url}` };
+  return { ok: true, key: artifactKey({ kind, path, url }) };
 }
 
 function timestampMs(value: string) {
@@ -97,8 +104,8 @@ export function artifactDateGroup(addedAt: string) {
   const time = Date.parse(addedAt);
   if (Number.isNaN(time)) return ARTIFACT_UNKNOWN_DATE_GROUP;
   const date = new Date(time);
-  const month = MONTHS[date.getUTCMonth()] ?? "";
-  return `${month} ${date.getUTCFullYear()}`;
+  const month = MONTHS[date.getMonth()] ?? "";
+  return `${month} ${date.getFullYear()}`;
 }
 
 export function artifactFolderGroup(entry: Pick<ArtifactEntry, "kind" | "folder">) {
