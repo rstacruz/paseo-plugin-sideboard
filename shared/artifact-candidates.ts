@@ -13,7 +13,14 @@ import type {
 
 export type ArtifactWorkspace = Pick<
   PluginWorkspaceSnapshot,
-  "id" | "title" | "name" | "projectId" | "projectDisplayName" | "branch"
+  | "id"
+  | "title"
+  | "name"
+  | "projectId"
+  | "projectDisplayName"
+  | "branch"
+  | "directory"
+  | "projectRootPath"
 >;
 
 export type ArtifactTarget =
@@ -41,6 +48,8 @@ const NO_ORIGIN: ArtifactOrigin = {
   projectId: null,
   projectName: null,
   branch: null,
+  workspaceDirectory: null,
+  projectRootPath: null,
 };
 
 export function artifactOriginFromWorkspace(workspace: ArtifactWorkspace | null): ArtifactOrigin {
@@ -51,6 +60,8 @@ export function artifactOriginFromWorkspace(workspace: ArtifactWorkspace | null)
     projectId: workspace.projectId,
     projectName: workspace.projectDisplayName,
     branch: workspace.branch,
+    workspaceDirectory: workspace.directory ?? null,
+    projectRootPath: workspace.projectRootPath ?? null,
   };
 }
 

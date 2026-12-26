@@ -17,6 +17,8 @@ const WORKSPACE: ArtifactWorkspace = {
   projectId: "proj_mobile",
   projectDisplayName: "acme/mobile-app",
   branch: "rico/auth-refactor",
+  directory: "/home/rsc/Dev/acme/mobile-app",
+  projectRootPath: "/home/rsc/Dev/acme/mobile-app",
 };
 
 const ORIGIN: ArtifactOrigin = {
@@ -25,6 +27,8 @@ const ORIGIN: ArtifactOrigin = {
   projectId: "proj_mobile",
   projectName: "acme/mobile-app",
   branch: "rico/auth-refactor",
+  workspaceDirectory: "/home/rsc/Dev/acme/mobile-app",
+  projectRootPath: "/home/rsc/Dev/acme/mobile-app",
 };
 
 function candidateFor(target: ArtifactTarget) {
@@ -47,6 +51,8 @@ function main() {
     projectId: null,
     projectName: null,
     branch: null,
+    workspaceDirectory: null,
+    projectRootPath: null,
   });
 
   assert.deepEqual(
