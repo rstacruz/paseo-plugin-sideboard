@@ -6,6 +6,7 @@ import {
   useRpc,
   useSettings,
   useSubscription,
+  useWorkspace,
   useWorkspaceLayout,
 } from "@getpaseo/plugin/client";
 import { copyText, Icon, Loading, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
@@ -13,6 +14,9 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Platform, Pressable, Text, View } from "react-native";
 import { z } from "zod";
 import {
+  artifactRemove,
+  artifactSave,
+  artifactsWatch,
   sideboardPrefsSettings,
   sideboardRefresh,
   sideboardWatch,
@@ -23,6 +27,11 @@ import {
   type PullRequestEntry,
   type TicketEntry,
 } from "../shared/contract";
+import {
+  artifactCandidateForTarget,
+  artifactMenuAction,
+  artifactOriginFromWorkspace,
+} from "../shared/artifact-candidates";
 import { simplifiedLinkUrl } from "../shared/links";
 import {
   applyPinChanges,
@@ -294,6 +303,7 @@ function SideboardList({
   openInPaseo?: (url: string) => void;
 }) {
   const workspaceLayout = useWorkspaceLayout(workspaceId);
+  const workspace = useWorkspace(workspaceId);
   const toast = useToast();
   const copy = (text: string, message: string) =>
     void copyText(text).then(
@@ -301,6 +311,11 @@ function SideboardList({
       () => toast.error("Copy failed"),
     );
   const refreshSideboard = useRpc(sideboardRefresh);
+  const saveArtifact = useRpc(artifactSave);
+  const removeArtifact = useRpc(artifactRemove);
+  const [savedArtifactKeys, setSavedArtifactKeys] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [refreshing, setRefreshing] = useState(false);
   const [snapshot, setSnapshot] = useState<SideboardSnapshot | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -318,6 +333,9 @@ function SideboardList({
         links: event.links,
       });
     }
+  });
+  useSubscription(artifactsWatch, {}, (event) => {
+    setSavedArtifactKeys(new Set(event.entries.map((entry) => entry.key)));
   });
 
   const prefs = useSettings(sideboardPrefsSettings);
@@ -446,6 +464,39 @@ function SideboardList({
     const key = pinKeyForTarget(target);
     setPendingPinned((prev) => (prev[key] === nextPinned ? prev : { ...prev, [key]: nextPinned }));
   }, []);
+
+  const saveToArtifacts = useCallback(
+    (target: MenuTarget) => {
+      const candidate = artifactCandidateForTarget(target, artifactOriginFromWorkspace(workspace));
+      void saveArtifact({ candidate }).then(
+        (result) => {
+          if (result.ok) toast.show("Saved to Artifacts");
+          else toast.error("Couldn't save to Artifacts");
+        },
+        (error) => {
+          console.error("[paseo-sideboard] save to artifacts failed:", error);
+          toast.error("Couldn't save to Artifacts");
+        },
+      );
+    },
+    [saveArtifact, toast, workspace],
+  );
+
+  const removeFromArtifacts = useCallback(
+    (key: string) => {
+      void removeArtifact({ key }).then(
+        (result) => {
+          if (result.ok) toast.show("Removed from Artifacts");
+          else toast.error("Couldn't remove from Artifacts");
+        },
+        (error) => {
+          console.error("[paseo-sideboard] remove from artifacts failed:", error);
+          toast.error("Couldn't remove from Artifacts");
+        },
+      );
+    },
+    [removeArtifact, toast],
+  );
 
   const remove = useCallback((target: MenuTarget) => {
     const key = pinKeyForTarget(target);
@@ -615,6 +666,7 @@ function SideboardList({
     menu && (menu.target.kind === "file" || menu.target.kind === "image")
       ? menu.target.entry.relativePath
       : null;
+  const menuArtifactAction = menu ? artifactMenuAction(menu.target, savedArtifactKeys) : null;
   const menuGroups: MenuEntry[][] = menu
     ? [
         [
@@ -676,6 +728,18 @@ function SideboardList({
             label: menuPinned ? "Unpin" : "Pin",
             onPress: () => setPinned(menu.target, !menuPinned),
           },
+          ...(menuArtifactAction
+            ? [
+                {
+                  icon: menuArtifactAction.icon,
+                  label: menuArtifactAction.label,
+                  onPress: () => {
+                    if (menuArtifactAction.kind === "save") saveToArtifacts(menu.target);
+                    else removeFromArtifacts(menuArtifactAction.key);
+                  },
+                },
+              ]
+            : []),
           { icon: "X", label: "Remove from sideboard", onPress: () => remove(menu.target) },
         ],
       ].filter((group) => group.length > 0)
