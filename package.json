@@ -20,7 +20,7 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "tsx test/sideboard.test.ts && tsx test/demo.test.ts"
+    "test": "tsx test/sideboard.test.ts && tsx test/demo.test.ts && tsx test/artifacts.test.ts"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.21.5",

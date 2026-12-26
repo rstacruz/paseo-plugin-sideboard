@@ -1,0 +1,201 @@
+import type {
+  ArtifactCandidate,
+  ArtifactEntry,
+  ArtifactGroup,
+  ArtifactOrigin,
+  ArtifactSort,
+} from "./contract";
+import {
+  filePinKey,
+  imagePinKey,
+  linkPinKey,
+  pullRequestPinKey,
+  ticketPinKey,
+} from "./pins";
+
+export const ARTIFACT_LINKS_GROUP = "Links & references";
+export const ARTIFACT_NO_FOLDER_GROUP = "Unknown folder";
+export const ARTIFACT_NO_WORKSPACE_GROUP = "No workspace";
+export const ARTIFACT_UNKNOWN_DATE_GROUP = "Unknown date";
+
+const KEY_BUILDERS: Readonly<Record<ArtifactEntry["kind"], (location: string) => string>> = {
+  file: filePinKey,
+  image: imagePinKey,
+  pullRequest: pullRequestPinKey,
+  ticket: ticketPinKey,
+  link: linkPinKey,
+};
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+export function isFileArtifactKind(kind: ArtifactEntry["kind"]) {
+  return kind === "file" || kind === "image";
+}
+
+/** Stable catalog key reusing the sideboard pin-key prefixes */
+export function artifactKey(input: Pick<ArtifactEntry, "kind" | "path" | "url">) {
+  const location = artifactLocation(input);
+  if (!location) throw new Error(`Artifact ${input.kind} is missing a location`);
+  return KEY_BUILDERS[input.kind](location);
+}
+
+/** File/image paths resolve to `path`; URL kinds resolve to `url` */
+export function artifactLocation(input: Pick<ArtifactEntry, "kind" | "path" | "url">) {
+  return (isFileArtifactKind(input.kind) ? input.path : input.url) ?? "";
+}
+
+/** Trimmed preferred title, or fallback */
+export function artifactTitle(preferred: string | null | undefined, fallback: string) {
+  const value = preferred?.trim();
+  return value ? value : fallback.trim();
+}
+
+function isHttpUrl(value: string) {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export type ArtifactCandidateValidation =
+  | { ok: true; key: string }
+  | { ok: false; error: string };
+
+export function validateArtifactCandidate(
+  candidate: Pick<ArtifactCandidate, "kind" | "title" | "path" | "url">,
+): ArtifactCandidateValidation {
+  if (!candidate.title.trim()) return { ok: false, error: "Artifact title is required" };
+  const { kind, path, url } = candidate;
+  if (isFileArtifactKind(kind)) {
+    if (!path) return { ok: false, error: `${kind} artifacts require a path` };
+    if (!path.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(path) && !path.startsWith("\\\\")) {
+      return { ok: false, error: `${kind} artifact path must be absolute` };
+    }
+    if (url !== null) return { ok: false, error: `${kind} artifacts must not include a url` };
+    return { ok: true, key: artifactKey({ kind, path, url }) };
+  }
+  if (!url) return { ok: false, error: `${kind} artifacts require a url` };
+  if (!isHttpUrl(url)) return { ok: false, error: `${kind} artifact url must use http or https` };
+  if (path !== null) return { ok: false, error: `${kind} artifacts must not include a path` };
+  return { ok: true, key: artifactKey({ kind, path, url }) };
+}
+
+function timestampMs(value: string) {
+  const time = Date.parse(value);
+  return Number.isNaN(time) ? 0 : time;
+}
+
+export function artifactDateGroup(addedAt: string) {
+  const time = Date.parse(addedAt);
+  if (Number.isNaN(time)) return ARTIFACT_UNKNOWN_DATE_GROUP;
+  const date = new Date(time);
+  const month = MONTHS[date.getMonth()] ?? "";
+  return `${month} ${date.getFullYear()}`;
+}
+
+export function artifactFolderGroup(entry: Pick<ArtifactEntry, "kind" | "folder">) {
+  if (!isFileArtifactKind(entry.kind)) return ARTIFACT_LINKS_GROUP;
+  return entry.folder ?? ARTIFACT_NO_FOLDER_GROUP;
+}
+
+export function artifactWorkspaceGroup(origin: ArtifactOrigin) {
+  if (!origin.workspaceId) return ARTIFACT_NO_WORKSPACE_GROUP;
+  const workspace = origin.workspaceName?.trim() || "Workspace";
+  const project = origin.projectName?.trim();
+  return project ? `${workspace} · ${project}` : workspace;
+}
+
+export function artifactGroupLabel(entry: ArtifactEntry, group: ArtifactGroup) {
+  if (group === "date") return artifactDateGroup(entry.addedAt);
+  if (group === "folder") return artifactFolderGroup(entry);
+  return artifactWorkspaceGroup(entry.origin);
+}
+
+export function artifactMatchesQuery(entry: ArtifactEntry, query: string) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return true;
+  const { origin } = entry;
+  return [
+    entry.title,
+    entry.path,
+    entry.url,
+    entry.folder,
+    origin.workspaceName,
+    origin.projectName,
+    origin.branch,
+  ].some((value) => value !== null && value.toLowerCase().includes(needle));
+}
+
+export function compareArtifacts(a: ArtifactEntry, b: ArtifactEntry, sort: ArtifactSort) {
+  if (sort === "title") {
+    const byTitle = a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+    return byTitle !== 0 ? byTitle : a.key.localeCompare(b.key);
+  }
+  const diff = timestampMs(a.addedAt) - timestampMs(b.addedAt);
+  if (diff !== 0) return sort === "oldest" ? diff : -diff;
+  return a.key.localeCompare(b.key);
+}
+
+export function sortArtifacts(entries: readonly ArtifactEntry[], sort: ArtifactSort) {
+  return [...entries].sort((a, b) => compareArtifacts(a, b, sort));
+}
+
+export interface ArtifactGroupSection {
+  id: string;
+  label: string;
+  entries: ArtifactEntry[];
+}
+
+function compareGroups(
+  a: ArtifactGroupSection,
+  b: ArtifactGroupSection,
+  sort: ArtifactSort,
+) {
+  if (sort === "title") {
+    const byLabel = a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
+    return byLabel !== 0 ? byLabel : a.id.localeCompare(b.id);
+  }
+  const aTime = timestampMs(a.entries[0]?.addedAt ?? "");
+  const bTime = timestampMs(b.entries[0]?.addedAt ?? "");
+  const diff = aTime - bTime;
+  if (diff !== 0) return sort === "oldest" ? diff : -diff;
+  return a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
+}
+
+/** Filter, group, sort artifacts; groups follow the entry sort key */
+export function groupArtifacts(
+  entries: readonly ArtifactEntry[],
+  options: { group: ArtifactGroup; sort: ArtifactSort; query?: string },
+): ArtifactGroupSection[] {
+  const query = options.query ?? "";
+  const buckets = new Map<string, ArtifactEntry[]>();
+  for (const entry of entries) {
+    if (!artifactMatchesQuery(entry, query)) continue;
+    const label = artifactGroupLabel(entry, options.group);
+    const bucket = buckets.get(label);
+    if (bucket) bucket.push(entry);
+    else buckets.set(label, [entry]);
+  }
+  const sections = [...buckets.entries()].map(([label, groupEntries]) => ({
+    id: `${options.group}:${label}`,
+    label,
+    entries: sortArtifacts(groupEntries, options.sort),
+  }));
+  sections.sort((a, b) => compareGroups(a, b, options.sort));
+  return sections;
+}
