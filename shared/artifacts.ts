@@ -63,6 +63,67 @@ export function artifactTitle(preferred: string | null | undefined, fallback: st
   return value ? value : fallback.trim();
 }
 
+const FILE_EXTENSION_LABELS: Readonly<Record<string, string>> = {
+  md: "Markdown",
+  markdown: "Markdown",
+  mdx: "MDX",
+  html: "HTML",
+  htm: "HTML",
+  png: "PNG",
+  jpg: "JPEG",
+  jpeg: "JPEG",
+  gif: "GIF",
+  svg: "SVG",
+  webp: "WebP",
+  pdf: "PDF",
+  json: "JSON",
+  txt: "Text",
+};
+
+const HOST_LABELS: Readonly<Record<string, string>> = {
+  "github.com": "GitHub",
+  "gitlab.com": "GitLab",
+  "bitbucket.org": "Bitbucket",
+  "linear.app": "Linear",
+  "notion.so": "Notion",
+  "figma.com": "Figma",
+};
+
+function artifactExtension(filePath: string | null) {
+  const value = filePath?.trim();
+  if (!value) return null;
+  const base = value.slice(Math.max(value.lastIndexOf("/"), value.lastIndexOf("\\")) + 1);
+  const dot = base.lastIndexOf(".");
+  if (dot <= 0 || dot === base.length - 1) return null;
+  return base.slice(dot + 1).toLowerCase();
+}
+
+function artifactHostname(url: string | null) {
+  const value = url?.trim();
+  if (!value) return null;
+  try {
+    const host = new URL(value).hostname.replace(/^www\./i, "");
+    return host || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Short source label shown on compact artifact cards: Markdown, PNG, GitHub, Linear, webaim.org */
+export function artifactSourceLabel(
+  input: Pick<ArtifactEntry, "kind" | "path" | "url">,
+) {
+  if (input.kind === "file" || input.kind === "image") {
+    const extension = artifactExtension(input.path);
+    if (extension === null) return input.kind === "image" ? "Image" : "File";
+    return FILE_EXTENSION_LABELS[extension] ?? extension.toUpperCase();
+  }
+  const host = artifactHostname(input.url);
+  if (input.kind === "link") return host ?? "Link";
+  if (host === null) return input.kind === "pullRequest" ? "Pull request" : "Ticket";
+  return HOST_LABELS[host.toLowerCase()] ?? host;
+}
+
 function parentDirectory(filePath: string) {
   const value = filePath.trim();
   if (!value) return null;

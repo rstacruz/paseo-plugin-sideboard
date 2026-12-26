@@ -186,7 +186,7 @@ export const sideboardPrefsSchema = z.object({
   removedTickets: z.record(z.string(), z.array(z.string())).default({}),
   pinned: z.record(z.string(), z.array(z.string())).default({}),
   imagesView: imagesViewSchema.default("grid"),
-  artifactsGroup: artifactGroupSchema.default("date"),
+  artifactsGroup: artifactGroupSchema.default("workspace"),
   artifactsSort: artifactSortSchema.default("newest"),
 });
 export type SideboardPrefs = z.output<typeof sideboardPrefsSchema>;

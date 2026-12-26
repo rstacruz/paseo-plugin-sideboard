@@ -20,6 +20,7 @@ import {
   artifactKey,
   artifactLocation,
   artifactOpenDirectory,
+  artifactSourceLabel,
   artifactTitle,
   artifactWorkspaceGroup,
   groupArtifacts,
@@ -146,6 +147,50 @@ async function main() {
     assert.equal(artifactTitle(null, "auth-plan.md"), "auth-plan.md");
     assert.equal(artifactTitle("  Auth plan  ", "auth-plan.md"), "Auth plan");
     assert.equal(artifactTitle("   ", "auth-plan.md"), "auth-plan.md");
+    assert.equal(
+      artifactSourceLabel({ kind: "file", path: "/tmp/notes.md", url: null }),
+      "Markdown",
+    );
+    assert.equal(
+      artifactSourceLabel({ kind: "file", path: "/tmp/page.html", url: null }),
+      "HTML",
+    );
+    assert.equal(
+      artifactSourceLabel({ kind: "image", path: "/tmp/shot.png", url: null }),
+      "PNG",
+    );
+    assert.equal(
+      artifactSourceLabel({ kind: "file", path: "/tmp/archive.unknown", url: null }),
+      "UNKNOWN",
+    );
+    assert.equal(
+      artifactSourceLabel({
+        kind: "pullRequest",
+        path: null,
+        url: "https://github.com/acme/mobile-app/pull/128",
+      }),
+      "GitHub",
+    );
+    assert.equal(
+      artifactSourceLabel({
+        kind: "ticket",
+        path: null,
+        url: "https://linear.app/acme/issue/ENG-123",
+      }),
+      "Linear",
+    );
+    assert.equal(
+      artifactSourceLabel({
+        kind: "link",
+        path: null,
+        url: "https://www.webaim.org/resources/contrastchecker/",
+      }),
+      "webaim.org",
+    );
+    assert.equal(
+      artifactSourceLabel({ kind: "link", path: null, url: "not a url" }),
+      "Link",
+    );
   }
 
   {
@@ -422,7 +467,7 @@ async function main() {
 
   {
     const defaults = sideboardPrefsSchema.parse({});
-    assert.equal(defaults.artifactsGroup, "date");
+    assert.equal(defaults.artifactsGroup, "workspace");
     assert.equal(defaults.artifactsSort, "newest");
     assert.equal(defaults.imagesView, "grid");
     const custom = sideboardPrefsSchema.parse({

@@ -21,8 +21,11 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, Text, View, type TextStyle } from "react-native";
 import {
+  ARTIFACT_LINKS_GROUP,
+  ARTIFACT_NO_WORKSPACE_GROUP,
   artifactLocation,
   artifactOpenDirectory,
+  artifactSourceLabel,
   artifactWorkspaceGroup,
   groupArtifacts,
   isFileArtifactKind,
@@ -46,16 +49,12 @@ const WATCH_INPUT = {};
 const ROW_MENU_WIDTH = 208;
 const ROW_MENU_ITEM_HEIGHT = 36;
 const ROW_MENU_PADDING = 4;
-const ROW_MENU_SIZE = 28;
-const ROW_MENU_ICON_SIZE = 15;
-const ROW_MENU_BOTTOM = 2;
-const ROW_MENU_TITLE_GAP = 2;
 const ROW_MENU_DIVIDER_HEIGHT = 9;
-const ROW_PADDING_Y = 6;
-const TITLE_LINE_HEIGHT = 17;
-const SUBTEXT_LINE_HEIGHT = 15;
-const SUBTEXT_RIGHT_INSET = ROW_MENU_SIZE + 4;
-const META_RIGHT_INSET = (ROW_MENU_SIZE - ROW_MENU_ICON_SIZE) / 2;
+const CARD_GAP = 12;
+const CARD_PADDING = 12;
+const CARD_ICON_SIZE = 44;
+const CARD_MENU_SIZE = 28;
+const CARD_MENU_ICON_SIZE = 15;
 
 type ToolbarMenu = "group" | "sort";
 
@@ -199,19 +198,6 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       zIndex: 40,
       backgroundColor: "transparent",
     },
-    rowMenuButton: {
-      position: "absolute",
-      right: compact ? 14 : 20,
-      bottom: ROW_MENU_BOTTOM,
-      width: ROW_MENU_SIZE,
-      height: ROW_MENU_SIZE,
-      borderRadius: 6,
-      alignItems: "center",
-      justifyContent: "center",
-      zIndex: 1,
-    },
-    rowMenuButtonActive: { backgroundColor: colors.surface2 },
-    rowMenuButtonPressed: { backgroundColor: colors.surface1 },
     rowMenu: {
       position: "absolute",
       width: ROW_MENU_WIDTH,
@@ -252,17 +238,19 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       gap: 4,
     },
     body: { flex: 1 },
-    wideBody: { flex: 1, flexDirection: "row", minHeight: 0 },
-    listPane: { flex: 1, minWidth: 0, borderRightWidth: 1, borderRightColor: colors.border },
-    detailPane: { flex: 1.15, minWidth: 0 },
-    listContent: { paddingVertical: 6 },
-    detailContent: { padding: compact ? 14 : 20, gap: 14 },
+    listContent: {
+      paddingHorizontal: compact ? 14 : 20,
+      paddingTop: 12,
+      paddingBottom: compact ? 24 : 32,
+    },
+    shelf: { marginBottom: compact ? 16 : 20 },
     groupHeader: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 6,
-      paddingHorizontal: compact ? 14 : 20,
-      paddingVertical: 6,
+      gap: 8,
+      paddingHorizontal: 4,
+      paddingTop: 4,
+      paddingBottom: 8,
     },
     groupLabel: {
       color: colors.foregroundMuted,
@@ -271,51 +259,65 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       fontWeight: "600",
       flexShrink: 1,
     },
-    groupCount: { color: colors.foregroundMuted, fontSize: 11, lineHeight: 16 },
-    row: {
+    groupKind: {
+      marginLeft: "auto",
+      color: colors.foregroundMuted,
+      fontSize: 10,
+      lineHeight: 14,
+      fontWeight: "500",
+      flexShrink: 0,
+    },
+    shelfGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "flex-start",
+      gap: CARD_GAP,
+    },
+    card: {
+      position: "relative",
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 12,
+      backgroundColor: colors.surface1,
+      padding: CARD_PADDING,
+      flexGrow: 0,
+      flexShrink: 0,
+    },
+    cardHovered: { backgroundColor: colors.surface2 },
+    cardMain: {
       flexDirection: "row",
       alignItems: "flex-start",
-      gap: 8,
-      paddingLeft: compact ? 14 : 20,
-      paddingRight: compact ? 14 : 20,
-      paddingTop: ROW_PADDING_Y,
+      gap: CARD_PADDING,
+      paddingRight: 32,
     },
-    rowIcon: {
-      width: 16,
-      height: TITLE_LINE_HEIGHT,
+    cardIcon: {
+      width: CARD_ICON_SIZE,
+      height: CARD_ICON_SIZE,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface2,
       alignItems: "center",
       justifyContent: "center",
+      flexShrink: 0,
     },
-    rowBody: { flex: 1, minWidth: 0, gap: 2 },
-    rowTitleLine: { flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 },
-    rowTitle: {
-      color: colors.foreground,
-      fontSize: 13,
-      lineHeight: TITLE_LINE_HEIGHT,
-      flexShrink: 1,
+    cardIconMissing: {
+      borderColor: colors.statusWarning,
+      backgroundColor: colors.surface1,
     },
-    rowMeta: {
-      marginLeft: "auto",
-      marginRight: META_RIGHT_INSET,
+    cardBody: { flex: 1, minWidth: 0, gap: 4 },
+    cardEyebrowRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 4,
-      flexShrink: 0,
+      gap: 8,
+      minWidth: 0,
     },
-    rowSubtitleWrap: { paddingRight: SUBTEXT_RIGHT_INSET },
-    rowSubtitle: {
+    cardEyebrow: {
       color: colors.foregroundMuted,
       fontSize: 11,
-      lineHeight: SUBTEXT_LINE_HEIGHT,
+      lineHeight: 16,
+      fontWeight: "600",
       flexShrink: 1,
-    },
-    rowDate: {
-      color: colors.foregroundMuted,
-      fontSize: 11,
-      lineHeight: TITLE_LINE_HEIGHT,
-      minWidth: 28,
-      textAlign: "right",
-      flexShrink: 0,
     },
     missingChip: {
       borderRadius: 999,
@@ -331,22 +333,70 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       lineHeight: 13,
       fontWeight: "600",
     },
-    detailHeader: { gap: 4 },
-    detailKindRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    detailKind: {
+    cardTitle: {
+      color: colors.foreground,
+      fontSize: 13.5,
+      lineHeight: 18,
+      fontWeight: "600",
+    },
+    cardMeta: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+      marginTop: 4,
+      paddingTop: 8,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    cardMetaText: {
       color: colors.foregroundMuted,
       fontSize: 11,
       lineHeight: 15,
+      flexShrink: 1,
+    },
+    cardTime: {
+      color: colors.foregroundMuted,
+      fontSize: 11,
+      lineHeight: 15,
+      flexShrink: 0,
+    },
+    cardMenuButton: {
+      position: "absolute",
+      top: 4,
+      right: 4,
+      width: CARD_MENU_SIZE,
+      height: CARD_MENU_SIZE,
+      borderRadius: 8,
+      alignItems: "center",
+      justifyContent: "center",
+      zIndex: 1,
+    },
+    cardMenuButtonActive: { backgroundColor: colors.surface2 },
+    cardMenuButtonPressed: { backgroundColor: colors.surface2 },
+    cardDetail: {
+      marginTop: 12,
+      paddingTop: 12,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      gap: 12,
+    },
+    detailGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    detailFact: {
+      flexBasis: compact ? "100%" : "46%",
+      flexGrow: 1,
+      minWidth: 160,
+      gap: 2,
+    },
+    detailFactLabel: {
+      color: colors.foregroundMuted,
+      fontSize: 9,
+      lineHeight: 13,
       fontWeight: "600",
-      textTransform: "uppercase",
       letterSpacing: 0.4,
+      textTransform: "uppercase",
     },
-    detailTitle: {
-      color: colors.foreground,
-      fontSize: compact ? 18 : 20,
-      lineHeight: compact ? 24 : 26,
-      fontWeight: "700",
-    },
+    detailFactValue: { color: colors.foreground, fontSize: 12, lineHeight: 17 },
     warningCard: {
       flexDirection: "row",
       alignItems: "flex-start",
@@ -355,55 +405,9 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       borderRadius: 8,
       borderWidth: 1,
       borderColor: colors.statusWarning,
-      backgroundColor: colors.surface1,
+      backgroundColor: colors.surface2,
     },
     warningText: { color: colors.statusWarning, fontSize: 12, lineHeight: 16, flex: 1 },
-    sectionLabel: {
-      color: colors.foregroundMuted,
-      fontSize: 11,
-      lineHeight: 15,
-      fontWeight: "600",
-      textTransform: "uppercase",
-      letterSpacing: 0.4,
-    },
-    openActionCard: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-      padding: 14,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.surface1,
-    },
-    openActionCardPressed: { backgroundColor: colors.surface2, borderColor: colors.accent },
-    openActionCardDisabled: { opacity: 0.6 },
-    openActionIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 8,
-      backgroundColor: colors.surface2,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    openActionTitle: {
-      color: colors.foreground,
-      fontSize: 14,
-      lineHeight: 19,
-      fontWeight: "600",
-    },
-    openActionSubtitle: { color: colors.foregroundMuted, fontSize: 12, lineHeight: 16 },
-    openActionError: { color: colors.statusDanger, fontSize: 12, lineHeight: 17 },
-    metadata: { gap: 8 },
-    metaRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-    metaLabel: {
-      color: colors.foregroundMuted,
-      fontSize: 12,
-      lineHeight: 17,
-      width: 112,
-      flexShrink: 0,
-    },
-    metaValue: { color: colors.foreground, fontSize: 12, lineHeight: 17, flex: 1, minWidth: 0 },
     actions: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
     button: {
       flexDirection: "row",
@@ -416,8 +420,21 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       paddingHorizontal: 10,
       paddingVertical: 7,
     },
+    primaryButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.accent,
+      backgroundColor: colors.surface2,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+    },
+    primaryButtonPressed: { backgroundColor: colors.surface1, borderColor: colors.accent },
     buttonText: { color: colors.foreground, fontSize: 12, lineHeight: 16, fontWeight: "500" },
     disabledButton: { opacity: 0.5 },
+    openActionError: { color: colors.statusDanger, fontSize: 12, lineHeight: 17 },
     emptyState: {
       alignItems: "center",
       justifyContent: "center",
@@ -438,12 +455,6 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       textAlign: "center",
       maxWidth: 360,
     },
-    detailPlaceholder: {
-      alignItems: "center",
-      justifyContent: "center",
-      padding: compact ? 24 : 40,
-      gap: 8,
-    },
     error: { color: colors.statusDanger, fontSize: 12, lineHeight: 17, padding: 16 },
   };
 }
@@ -459,11 +470,11 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   const [entries, setEntries] = useState<ArtifactEntry[] | null>(null);
   const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set());
   const [query, setQuery] = useState("");
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [removingKey, setRemovingKey] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [group, setGroup] = useState<ArtifactGroup>("date");
+  const [group, setGroup] = useState<ArtifactGroup>("workspace");
   const [sort, setSort] = useState<ArtifactSort>("newest");
   const [openMenu, setOpenMenu] = useState<ToolbarMenu | null>(null);
   const [rowMenu, setRowMenu] = useState<{ key: string; x: number; y: number } | null>(null);
@@ -583,9 +594,9 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   }, [hydrated, group, sort, settingsStatus, settingsValues, saveEpoch, flushViewSave]);
 
   useEffect(() => {
-    if (selectedKey === null || entries === null) return;
-    if (!entries.some((entry) => entry.key === selectedKey)) setSelectedKey(null);
-  }, [entries, selectedKey]);
+    if (expandedKey === null || entries === null) return;
+    if (!entries.some((entry) => entry.key === expandedKey)) setExpandedKey(null);
+  }, [entries, expandedKey]);
 
   useEffect(() => {
     if (rowMenu === null || entries === null) return;
@@ -595,14 +606,6 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   const sections = useMemo(
     () => (entries === null ? [] : groupArtifacts(entries, { group, sort, query })),
     [entries, group, sort, query],
-  );
-
-  const selectedEntry = useMemo(
-    () =>
-      selectedKey === null || entries === null
-        ? null
-        : entries.find((entry) => entry.key === selectedKey) ?? null,
-    [entries, selectedKey],
   );
 
   const rowMenuEntry = useMemo(
@@ -643,6 +646,12 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
       return next;
     });
   };
+
+  const toggleExpanded = useCallback((key: string) => {
+    setOpenMenu(null);
+    setRowMenu(null);
+    setExpandedKey((current) => (current === key ? null : key));
+  }, []);
 
   const copyLocation = useCallback(
     (entry: ArtifactEntry) => {
@@ -693,7 +702,7 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
           (result) => {
             if (result.ok) {
               toast.show("Removed from artifacts");
-              setSelectedKey((current) => (current === entry.key ? null : current));
+              setExpandedKey((current) => (current === entry.key ? null : current));
             } else {
               toast.error("Couldn't remove from artifacts");
             }
@@ -721,44 +730,18 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   const hasQuery = query.trim().length > 0;
   const groupLabel = GROUP_OPTIONS.find((option) => option.value === group)?.label ?? "Date";
   const sortLabel = SORT_OPTIONS.find((option) => option.value === sort)?.label ?? "Newest first";
-  const list = (
-    <ArtifactList
-      theme={theme}
-      styles={styles}
-      sections={sections}
-      missing={missing}
-      selectedKey={selectedKey}
-      collapsedGroups={collapsedGroups}
-      now={now}
-      hasQuery={hasQuery}
-      query={query}
-      onSelect={setSelectedKey}
-      rowMenuKey={rowMenu?.key ?? null}
-      onOpenMenu={openRowMenu}
-      onToggleGroup={toggleGroup}
-      onClearSearch={() => setQuery("")}
-    />
+  const horizontalPadding = compact ? 14 : 20;
+  const fallbackWidth = compact ? 390 : 960;
+  const availableWidth = Math.max(
+    240,
+    (screenSize.width || fallbackWidth) - horizontalPadding * 2,
   );
-  const detail = selectedEntry ? (
-    <ArtifactDetailPane
-      key={selectedEntry.key}
-      entry={selectedEntry}
-      missing={missing.has(selectedEntry.key)}
-      removing={removingKey === selectedEntry.key}
-      theme={theme}
-      compact={compact}
-      styles={styles}
-      navigation={navigation}
-      onCopy={copyLocation}
-      onOpenUrl={openUrl}
-      onRemove={onRemove}
-    />
-  ) : (
-    <View style={styles.detailPlaceholder}>
-      <Icon name="Bookmark" size={22} color={theme.colors.foregroundMuted} />
-      <Text style={styles.emptyText}>Select an artifact to see its details.</Text>
-    </View>
+  const columnCount = compact ? 1 : availableWidth >= 900 ? 3 : availableWidth >= 580 ? 2 : 1;
+  const cardWidth = Math.max(
+    200,
+    Math.floor((availableWidth - CARD_GAP * (columnCount - 1)) / columnCount),
   );
+  const expandedWidth = Math.floor(availableWidth);
 
   return (
     <View
@@ -870,23 +853,32 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
           </View>
         </View>
       </View>
-      {compact ? (
-        <ScrollView style={styles.body} contentContainerStyle={styles.listContent}>
-          {list}
-          {selectedEntry ? (
-            <View style={{ borderTopWidth: 1, borderTopColor: theme.colors.border }}>
-              {detail}
-            </View>
-          ) : null}
-        </ScrollView>
-      ) : (
-        <View style={styles.wideBody}>
-          <ScrollView style={styles.listPane} contentContainerStyle={styles.listContent}>
-            {list}
-          </ScrollView>
-          <ScrollView style={styles.detailPane}>{detail}</ScrollView>
-        </View>
-      )}
+      <ScrollView style={styles.body} contentContainerStyle={styles.listContent}>
+        <ArtifactShelves
+          theme={theme}
+          styles={styles}
+          sections={sections}
+          group={group}
+          missing={missing}
+          expandedKey={expandedKey}
+          collapsedGroups={collapsedGroups}
+          rowMenuKey={rowMenu?.key ?? null}
+          cardWidth={cardWidth}
+          expandedWidth={expandedWidth}
+          now={now}
+          navigation={navigation}
+          hasQuery={hasQuery}
+          query={query}
+          removingKey={removingKey}
+          onToggleExpand={toggleExpanded}
+          onOpenMenu={openRowMenu}
+          onToggleGroup={toggleGroup}
+          onClearSearch={() => setQuery("")}
+          onCopy={copyLocation}
+          onOpenUrl={openUrl}
+          onRemove={onRemove}
+        />
+      </ScrollView>
       {compact ? (
         <>
           <Modal
@@ -1032,36 +1024,65 @@ function OptionMenu<Value extends string>({
   );
 }
 
-function ArtifactList({
+function shelfIconName(group: ArtifactGroup, label: string) {
+  if (group === "date") return "Calendar";
+  if (group === "folder" && label === ARTIFACT_LINKS_GROUP) return "Link";
+  if (group === "workspace" && label === ARTIFACT_NO_WORKSPACE_GROUP) return "Link";
+  return "Folder";
+}
+
+function shelfKindLabel(group: ArtifactGroup, label: string) {
+  if (group === "date") return "month";
+  if (group === "folder") return label === ARTIFACT_LINKS_GROUP ? "references" : "folder";
+  return label === ARTIFACT_NO_WORKSPACE_GROUP ? "references" : "workspace";
+}
+
+function ArtifactShelves({
   theme,
   styles,
   sections,
+  group,
   missing,
-  selectedKey,
-  rowMenuKey,
+  expandedKey,
   collapsedGroups,
+  rowMenuKey,
+  cardWidth,
+  expandedWidth,
   now,
+  navigation,
   hasQuery,
   query,
-  onSelect,
+  removingKey,
+  onToggleExpand,
   onOpenMenu,
   onToggleGroup,
   onClearSearch,
+  onCopy,
+  onOpenUrl,
+  onRemove,
 }: {
   theme: PluginTheme;
   styles: Record<string, TextStyle>;
   sections: ArtifactGroupSection[];
+  group: ArtifactGroup;
   missing: ReadonlySet<string>;
-  selectedKey: string | null;
-  rowMenuKey: string | null;
+  expandedKey: string | null;
   collapsedGroups: ReadonlySet<string>;
+  rowMenuKey: string | null;
+  cardWidth: number;
+  expandedWidth: number;
   now: number;
+  navigation?: PluginScreenProps["navigation"];
   hasQuery: boolean;
   query: string;
-  onSelect: (key: string) => void;
+  removingKey: string | null;
+  onToggleExpand: (key: string) => void;
   onOpenMenu: (key: string, clientX: number, clientY: number) => void;
   onToggleGroup: (id: string) => void;
   onClearSearch: () => void;
+  onCopy: (entry: ArtifactEntry) => void;
+  onOpenUrl: (url: string) => void;
+  onRemove: (entry: ArtifactEntry) => void;
 }) {
   if (sections.length === 0) {
     return (
@@ -1098,7 +1119,7 @@ function ArtifactList({
       {sections.map((section) => {
         const collapsed = collapsedGroups.has(section.id);
         return (
-          <View key={section.id}>
+          <View key={section.id} style={styles.shelf}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`${collapsed ? "Expand" : "Collapse"} ${section.label}`}
@@ -1111,29 +1132,45 @@ function ArtifactList({
                 size={16}
                 color={theme.colors.foregroundMuted}
               />
+              <Icon
+                name={shelfIconName(group, section.label)}
+                size={15}
+                color={theme.colors.foregroundMuted}
+              />
               <Text numberOfLines={1} style={styles.groupLabel}>
                 {section.label}
               </Text>
-              <Text style={styles.groupCount}>{section.entries.length}</Text>
+              <Text style={styles.groupKind}>{shelfKindLabel(group, section.label)}</Text>
             </Pressable>
-            {collapsed
-              ? null
-              : section.entries.map((entry) => (
-                  <ArtifactRow
-                    key={entry.key}
-                    entry={entry}
-                    missing={missing.has(entry.key)}
-                    selected={selectedKey === entry.key}
-                    menuOpen={rowMenuKey === entry.key}
-                    now={now}
-                    theme={theme}
-                    styles={styles}
-                    onSelect={() => onSelect(entry.key)}
-                    onOpenMenu={(clientX, clientY) =>
-                      onOpenMenu(entry.key, clientX, clientY)
-                    }
-                  />
-                ))}
+            {collapsed ? null : (
+              <View style={styles.shelfGrid}>
+                {section.entries.map((entry) => {
+                  const expanded = expandedKey === entry.key;
+                  return (
+                    <ArtifactCard
+                      key={entry.key}
+                      entry={entry}
+                      missing={missing.has(entry.key)}
+                      expanded={expanded}
+                      width={expanded ? expandedWidth : cardWidth}
+                      menuOpen={rowMenuKey === entry.key}
+                      removing={removingKey === entry.key}
+                      now={now}
+                      theme={theme}
+                      styles={styles}
+                      navigation={navigation}
+                      onToggleExpand={() => onToggleExpand(entry.key)}
+                      onOpenMenu={(clientX, clientY) =>
+                        onOpenMenu(entry.key, clientX, clientY)
+                      }
+                      onCopy={onCopy}
+                      onOpenUrl={onOpenUrl}
+                      onRemove={onRemove}
+                    />
+                  );
+                })}
+              </View>
+            )}
           </View>
         );
       })}
@@ -1141,86 +1178,92 @@ function ArtifactList({
   );
 }
 
-function ArtifactRow({
+function ArtifactCard({
   entry,
   missing,
-  selected,
+  expanded,
+  width,
   menuOpen,
+  removing,
   now,
   theme,
   styles,
-  onSelect,
+  navigation,
+  onToggleExpand,
   onOpenMenu,
+  onCopy,
+  onOpenUrl,
+  onRemove,
 }: {
   entry: ArtifactEntry;
   missing: boolean;
-  selected: boolean;
+  expanded: boolean;
+  width: number;
   menuOpen: boolean;
+  removing: boolean;
   now: number;
   theme: PluginTheme;
   styles: Record<string, TextStyle>;
-  onSelect: () => void;
+  navigation?: PluginScreenProps["navigation"];
+  onToggleExpand: () => void;
   onOpenMenu: (clientX: number, clientY: number) => void;
+  onCopy: (entry: ArtifactEntry) => void;
+  onOpenUrl: (url: string) => void;
+  onRemove: (entry: ArtifactEntry) => void;
 }) {
   const { ref, hovered } = useHover();
   const menuButtonRef = useRef<View | null>(null);
+  const fileKind = isFileArtifactKind(entry.kind);
   const dateLabel = formatRelativeTime(entry.addedAt, now);
-  const subtitle = isFileArtifactKind(entry.kind)
-    ? entry.folder ?? entry.path ?? ""
-    : entry.origin.workspaceId
-      ? artifactWorkspaceGroup(entry.origin)
-      : entry.url ?? "";
-  const hasSubtitle = Boolean(subtitle);
-  const contentHeight = TITLE_LINE_HEIGHT + (hasSubtitle ? SUBTEXT_LINE_HEIGHT : 0);
-  const minRowHeight =
-    ROW_PADDING_Y + TITLE_LINE_HEIGHT + ROW_MENU_TITLE_GAP + ROW_MENU_SIZE + ROW_MENU_BOTTOM;
-  const paddingBottom = Math.max(ROW_PADDING_Y, minRowHeight - ROW_PADDING_Y - contentHeight);
+  const metaText = fileKind
+    ? entry.folder ?? ""
+    : entry.origin.projectName?.trim() ||
+      entry.origin.workspaceName?.trim() ||
+      artifactSourceLabel(entry);
   const lit = hovered || menuOpen;
   return (
     <View
       ref={ref}
-      style={{
-        position: "relative",
-        backgroundColor: selected
-          ? theme.colors.surface2
-          : hovered
-            ? theme.colors.surface1
-            : "transparent",
-      }}
+      style={[styles.card, hovered && styles.cardHovered, { width }]}
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Select ${entry.title}`}
-        accessibilityState={{ selected }}
-        onPress={onSelect}
-        style={[styles.row, { paddingBottom }]}
+        accessibilityLabel={`${expanded ? "Collapse" : "Expand"} details for ${entry.title}`}
+        accessibilityState={{ expanded }}
+        onPress={onToggleExpand}
+        style={({ pressed }) => [styles.cardMain, pressed && { opacity: 0.7 }]}
       >
-        <View style={styles.rowIcon}>
-          <Icon name={KIND_ICONS[entry.kind]} size={15} color={theme.colors.foregroundMuted} />
+        <View style={[styles.cardIcon, missing && styles.cardIconMissing]}>
+          <Icon
+            name={missing ? "AlertTriangle" : KIND_ICONS[entry.kind]}
+            size={20}
+            color={missing ? theme.colors.statusWarning : theme.colors.foregroundMuted}
+          />
         </View>
-        <View style={styles.rowBody}>
-          <View style={styles.rowTitleLine}>
-            <Text numberOfLines={1} style={styles.rowTitle}>
-              {entry.title}
+        <View style={styles.cardBody}>
+          <View style={styles.cardEyebrowRow}>
+            <Text numberOfLines={1} style={styles.cardEyebrow}>
+              {artifactSourceLabel(entry)}
             </Text>
-            {missing || dateLabel ? (
-              <View style={styles.rowMeta}>
-                {missing ? (
-                  <View style={styles.missingChip}>
-                    <Text style={styles.missingChipText}>Missing</Text>
-                  </View>
-                ) : null}
-                {dateLabel ? <Text style={styles.rowDate}>{dateLabel}</Text> : null}
+            {missing ? (
+              <View style={styles.missingChip}>
+                <Text style={styles.missingChipText}>Missing</Text>
               </View>
             ) : null}
           </View>
-          {subtitle ? (
-            <View style={styles.rowSubtitleWrap}>
-              <Text numberOfLines={1} style={styles.rowSubtitle}>
-                {subtitle}
+          <Text numberOfLines={2} style={styles.cardTitle}>
+            {entry.title}
+          </Text>
+          <View style={styles.cardMeta}>
+            {metaText ? (
+              <Text numberOfLines={1} style={styles.cardMetaText}>
+                {metaText}
               </Text>
-            </View>
-          ) : null}
+            ) : (
+              <View style={{ flex: 1 }} />
+            )}
+            {dateLabel ? <Text style={styles.cardTime}>{dateLabel}</Text> : null}
+          </View>
         </View>
       </Pressable>
       <Pressable
@@ -1241,17 +1284,30 @@ function ArtifactRow({
           onOpenMenu(event.nativeEvent.pageX, event.nativeEvent.pageY);
         }}
         style={({ pressed }) => [
-          styles.rowMenuButton,
-          lit && styles.rowMenuButtonActive,
-          pressed && styles.rowMenuButtonPressed,
+          styles.cardMenuButton,
+          lit && styles.cardMenuButtonActive,
+          pressed && styles.cardMenuButtonPressed,
         ]}
       >
         <Icon
           name="MoreHorizontal"
-          size={ROW_MENU_ICON_SIZE}
+          size={CARD_MENU_ICON_SIZE}
           color={lit ? theme.colors.foreground : theme.colors.foregroundMuted}
         />
       </Pressable>
+      {expanded ? (
+        <ArtifactExpandedDetails
+          entry={entry}
+          missing={missing}
+          removing={removing}
+          theme={theme}
+          styles={styles}
+          navigation={navigation}
+          onCopy={onCopy}
+          onOpenUrl={onOpenUrl}
+          onRemove={onRemove}
+        />
+      ) : null}
     </View>
   );
 }
@@ -1380,12 +1436,11 @@ function ArtifactRowMenuLayer({
   );
 }
 
-function ArtifactDetailPane({
+function ArtifactExpandedDetails({
   entry,
   missing,
   removing,
   theme,
-  compact,
   styles,
   navigation,
   onCopy,
@@ -1396,7 +1451,6 @@ function ArtifactDetailPane({
   missing: boolean;
   removing: boolean;
   theme: PluginTheme;
-  compact: boolean;
   styles: Record<string, TextStyle>;
   navigation?: PluginScreenProps["navigation"];
   onCopy: (entry: ArtifactEntry) => void;
@@ -1427,64 +1481,58 @@ function ArtifactDetailPane({
   const projectBranch = projectParts.length > 0 ? projectParts.join(" · ") : "—";
 
   return (
-    <View style={styles.detailContent}>
-      <View style={styles.detailHeader}>
-        <View style={styles.detailKindRow}>
-          <Icon name={KIND_ICONS[entry.kind]} size={14} color={theme.colors.foregroundMuted} />
-          <Text style={styles.detailKind}>{KIND_LABELS[entry.kind]}</Text>
-        </View>
-        <Text style={styles.detailTitle}>{entry.title}</Text>
-      </View>
-
+    <View style={styles.cardDetail}>
       {missing ? (
         <View style={styles.warningCard}>
           <Icon name="AlertTriangle" size={15} color={theme.colors.statusWarning} />
           <Text style={styles.warningText}>
-            This file is missing from disk. The catalog entry is kept until you remove it.
+            Nothing exists at this path right now. The artifact entry stays until you remove it.
           </Text>
         </View>
       ) : null}
-
-      {fileKind ? (
-        <FileOpenSection
-          entry={entry}
-          missing={missing}
-          path={path}
-          workspaceId={workspaceId}
-          navigation={navigation}
-          theme={theme}
+      <View style={styles.detailGrid}>
+        <DetailFact
           styles={styles}
+          label={fileKind ? "Path" : "URL"}
+          value={location || "—"}
+          selectable
         />
-      ) : null}
-
-      <View style={{ gap: 8 }}>
-        <Text style={styles.sectionLabel}>Details</Text>
-        <View style={styles.metadata}>
-          <MetadataRow
-            styles={styles}
-            label={fileKind ? "Path" : "URL"}
-            value={location || "—"}
-          />
-          <MetadataRow
-            styles={styles}
-            label={fileKind ? "Folder" : "Reference"}
-            value={fileKind ? entry.folder ?? "—" : KIND_LABELS[entry.kind]}
-          />
-          <MetadataRow styles={styles} label="Workspace" value={workspaceText} />
-          <MetadataRow
-            styles={styles}
-            label="Project / branch"
-            value={projectBranch}
-          />
-          <MetadataRow
-            styles={styles}
-            label="Added to artifacts"
-            value={addedAtLabel}
-          />
-        </View>
+        <DetailFact
+          styles={styles}
+          label={fileKind ? "Folder" : "Source"}
+          value={fileKind ? entry.folder ?? "—" : artifactSourceLabel(entry)}
+        />
+        <DetailFact styles={styles} label="Workspace" value={workspaceText} />
+        {projectBranch !== "—" ? (
+          <DetailFact styles={styles} label="Project / branch" value={projectBranch} />
+        ) : null}
+        <DetailFact styles={styles} label="Added to artifacts" value={addedAtLabel} />
       </View>
-
       <View style={styles.actions}>
+        {fileKind ? (
+          <FileOpenSection
+            entry={entry}
+            missing={missing}
+            path={path}
+            workspaceId={workspaceId}
+            navigation={navigation}
+            theme={theme}
+            styles={styles}
+          />
+        ) : url !== null ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open in default browser"
+            onPress={() => onOpenUrl(url)}
+            style={({ pressed }) => [
+              styles.primaryButton,
+              pressed && styles.primaryButtonPressed,
+            ]}
+          >
+            <Icon name="ExternalLink" size={14} color={theme.colors.foreground} />
+            <Text style={styles.buttonText}>Open in default browser</Text>
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={fileKind ? "Copy path" : "Copy URL"}
@@ -1494,17 +1542,6 @@ function ArtifactDetailPane({
           <Icon name="Copy" size={14} color={theme.colors.foreground} />
           <Text style={styles.buttonText}>{fileKind ? "Copy path" : "Copy URL"}</Text>
         </Pressable>
-        {!fileKind && url !== null ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open in default browser"
-            onPress={() => onOpenUrl(url)}
-            style={styles.button}
-          >
-            <Icon name="ExternalLink" size={14} color={theme.colors.foreground} />
-            <Text style={styles.buttonText}>Open in default browser</Text>
-          </Pressable>
-        ) : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Remove from artifacts"
@@ -1523,19 +1560,21 @@ function ArtifactDetailPane({
   );
 }
 
-function MetadataRow({
+function DetailFact({
   styles,
   label,
   value,
+  selectable = false,
 }: {
   styles: Record<string, TextStyle>;
   label: string;
   value: string;
+  selectable?: boolean;
 }) {
   return (
-    <View style={styles.metaRow}>
-      <Text style={styles.metaLabel}>{label}</Text>
-      <Text selectable style={styles.metaValue}>
+    <View style={styles.detailFact}>
+      <Text style={styles.detailFactLabel}>{label}</Text>
+      <Text selectable={selectable} style={styles.detailFactValue}>
         {value}
       </Text>
     </View>
@@ -1653,7 +1692,6 @@ function LiveWorkspaceOpenCard({
   return (
     <OpenActionCard
       label={opening ? "Opening…" : "Open in Paseo"}
-      subtitle="Open this file in its origin workspace"
       disabled={opening}
       onPress={open}
       error={error}
@@ -1729,11 +1767,6 @@ function NewWorkspaceOpenSection({
     <View>
       <OpenActionCard
         label={opening ? "Opening…" : "Open in new workspace"}
-        subtitle={
-          opening
-            ? "Preparing a workspace for this file's folder…"
-            : "Open this file in a new workspace"
-        }
         disabled={opening}
         onPress={openInNewWorkspace}
         error={error}
@@ -1815,7 +1848,6 @@ function OpenInExistingWorkspace({
 
 function OpenActionCard({
   label,
-  subtitle,
   disabled,
   onPress,
   error,
@@ -1824,7 +1856,6 @@ function OpenActionCard({
   styles,
 }: {
   label: string;
-  subtitle: string;
   disabled: boolean;
   onPress: () => void;
   error: string | null;
@@ -1833,7 +1864,7 @@ function OpenActionCard({
   styles: Record<string, TextStyle>;
 }) {
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: 4 }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
@@ -1841,19 +1872,13 @@ function OpenActionCard({
         disabled={disabled}
         onPress={onPress}
         style={({ pressed }) => [
-          styles.openActionCard,
-          pressed && styles.openActionCardPressed,
-          disabled && styles.openActionCardDisabled,
+          styles.primaryButton,
+          pressed && styles.primaryButtonPressed,
+          disabled && styles.disabledButton,
         ]}
       >
-        <View style={styles.openActionIcon}>
-          <Icon name="FolderOpen" size={20} color={theme.colors.foreground} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text style={styles.openActionTitle}>{label}</Text>
-          <Text style={styles.openActionSubtitle}>{subtitle}</Text>
-        </View>
-        <Icon name="ChevronRight" size={16} color={theme.colors.foregroundMuted} />
+        <Icon name="ExternalLink" size={14} color={theme.colors.foreground} />
+        <Text style={styles.buttonText}>{label}</Text>
       </Pressable>
       {error !== null ? (
         <Text style={styles.openActionError}>
