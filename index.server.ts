@@ -1,9 +1,20 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { ArtifactsStore } from "./server/artifacts-store";
 import { SideboardIndexRegistry } from "./server/sideboard-index";
-import { sideboardImage, sideboardRefresh, sideboardWatch } from "./shared/contract";
+import {
+  artifactRemove,
+  artifactSave,
+  artifactsCheck,
+  artifactsWatch,
+  sideboardImage,
+  sideboardRefresh,
+  sideboardWatch,
+  type ArtifactEntry,
+} from "./shared/contract";
 
 export default function contribute(server: PluginServerContext) {
   const registry = new SideboardIndexRegistry();
+  const artifacts = new ArtifactsStore();
 
   server.handle(sideboardRefresh, async ({ agentId }, { paseo }) => {
     return { ok: await registry.refresh(agentId, paseo) };
@@ -30,6 +41,23 @@ export default function contribute(server: PluginServerContext) {
     return cleanup;
   });
 
+  server.handle(artifactsWatch, (_input, { push, signal }) => {
+    const publish = (entries: ArtifactEntry[]) => {
+      if (signal.aborted) return;
+      void push({ entries }).catch((error) => {
+        console.error("[paseo-sideboard] artifacts push failed:", error);
+      });
+    };
+    publish(artifacts.snapshot());
+    return artifacts.subscribe(publish);
+  });
+
+  server.handle(artifactSave, ({ candidate }) => artifacts.save(candidate));
+
+  server.handle(artifactRemove, ({ key }) => artifacts.remove(key));
+
+  server.handle(artifactsCheck, async () => ({ missing: await artifacts.checkMissing() }));
+
   const removeHook = server.addHook("agent.turn.after", async (event, context) => {
     try {
       await registry.includeTurn(event.agent.id, context.paseo, event.turnId);
@@ -38,7 +66,8 @@ export default function contribute(server: PluginServerContext) {
     }
   });
 
-  return () => {
+  return async () => {
     removeHook();
+    await artifacts.flush();
   };
 }

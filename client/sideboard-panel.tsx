@@ -6,6 +6,7 @@ import {
   useRpc,
   useSettings,
   useSubscription,
+  useWorkspace,
   useWorkspaceLayout,
 } from "@getpaseo/plugin/client";
 import { copyText, Icon, Loading, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
@@ -13,6 +14,9 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Platform, Pressable, Text, View } from "react-native";
 import { z } from "zod";
 import {
+  artifactRemove,
+  artifactSave,
+  artifactsWatch,
   sideboardPrefsSettings,
   sideboardRefresh,
   sideboardWatch,
@@ -23,7 +27,14 @@ import {
   type PullRequestEntry,
   type TicketEntry,
 } from "../shared/contract";
+import {
+  ARTIFACT_BOOKMARK_COLOR,
+  artifactCandidateForTarget,
+  artifactMenuAction,
+  artifactOriginFromWorkspace,
+} from "../shared/artifact-candidates";
 import { simplifiedLinkUrl } from "../shared/links";
+import { pullRequestReference } from "../shared/pull-requests";
 import {
   applyPinChanges,
   filePinKey,
@@ -157,9 +168,7 @@ interface RowStatus {
 }
 
 function pullRequestRowText(entry: PullRequestEntry) {
-  const number = entry.number === null ? "" : `${entry.prefix}${entry.number}`;
-  const repo = entry.projectPath ?? entry.forgeLabel;
-  const reference = `${repo}${number ? ` ${number}` : ""}`.trim() || entry.url;
+  const reference = pullRequestReference(entry);
   return { title: entry.title ?? reference, subtitle: entry.title ? reference : "" };
 }
 
@@ -294,6 +303,7 @@ function SideboardList({
   openInPaseo?: (url: string) => void;
 }) {
   const workspaceLayout = useWorkspaceLayout(workspaceId);
+  const workspace = useWorkspace(workspaceId);
   const toast = useToast();
   const copy = (text: string, message: string) =>
     void copyText(text).then(
@@ -301,6 +311,11 @@ function SideboardList({
       () => toast.error("Copy failed"),
     );
   const refreshSideboard = useRpc(sideboardRefresh);
+  const saveArtifact = useRpc(artifactSave);
+  const removeArtifact = useRpc(artifactRemove);
+  const [savedArtifactKeys, setSavedArtifactKeys] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [refreshing, setRefreshing] = useState(false);
   const [snapshot, setSnapshot] = useState<SideboardSnapshot | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -318,6 +333,9 @@ function SideboardList({
         links: event.links,
       });
     }
+  });
+  useSubscription(artifactsWatch, {}, (event) => {
+    setSavedArtifactKeys(new Set(event.entries.map((entry) => entry.key)));
   });
 
   const prefs = useSettings(sideboardPrefsSettings);
@@ -446,6 +464,39 @@ function SideboardList({
     const key = pinKeyForTarget(target);
     setPendingPinned((prev) => (prev[key] === nextPinned ? prev : { ...prev, [key]: nextPinned }));
   }, []);
+
+  const saveToArtifacts = useCallback(
+    (target: MenuTarget) => {
+      const candidate = artifactCandidateForTarget(target, artifactOriginFromWorkspace(workspace));
+      void saveArtifact({ candidate }).then(
+        (result) => {
+          if (result.ok) toast.show("Bookmarked artifact");
+          else toast.error("Couldn't bookmark artifact");
+        },
+        (error) => {
+          console.error("[paseo-sideboard] save to artifacts failed:", error);
+          toast.error("Couldn't bookmark artifact");
+        },
+      );
+    },
+    [saveArtifact, toast, workspace],
+  );
+
+  const removeFromArtifacts = useCallback(
+    (key: string) => {
+      void removeArtifact({ key }).then(
+        (result) => {
+          if (result.ok) toast.show("Removed bookmark");
+          else toast.error("Couldn't remove bookmark");
+        },
+        (error) => {
+          console.error("[paseo-sideboard] remove from artifacts failed:", error);
+          toast.error("Couldn't remove bookmark");
+        },
+      );
+    },
+    [removeArtifact, toast],
+  );
 
   const remove = useCallback((target: MenuTarget) => {
     const key = pinKeyForTarget(target);
@@ -615,6 +666,7 @@ function SideboardList({
     menu && (menu.target.kind === "file" || menu.target.kind === "image")
       ? menu.target.entry.relativePath
       : null;
+  const menuArtifactAction = menu ? artifactMenuAction(menu.target, savedArtifactKeys) : null;
   const menuGroups: MenuEntry[][] = menu
     ? [
         [
@@ -676,6 +728,18 @@ function SideboardList({
             label: menuPinned ? "Unpin" : "Pin",
             onPress: () => setPinned(menu.target, !menuPinned),
           },
+          ...(menuArtifactAction
+            ? [
+                {
+                  icon: menuArtifactAction.icon,
+                  label: menuArtifactAction.label,
+                  onPress: () => {
+                    if (menuArtifactAction.kind === "save") saveToArtifacts(menu.target);
+                    else removeFromArtifacts(menuArtifactAction.key);
+                  },
+                },
+              ]
+            : []),
           { icon: "X", label: "Remove from sideboard", onPress: () => remove(menu.target) },
         ],
       ].filter((group) => group.length > 0)
@@ -731,6 +795,7 @@ function SideboardList({
                   key={entry.url}
                   entry={entry}
                   pinned={pinnedSet.has(pullRequestPinKey(entry.url))}
+                  bookmarked={savedArtifactKeys.has(pullRequestPinKey(entry.url))}
                   now={now}
                   theme={theme}
                   colors={colors}
@@ -762,6 +827,7 @@ function SideboardList({
                   key={entry.url}
                   entry={entry}
                   pinned={pinnedSet.has(ticketPinKey(entry.url))}
+                  bookmarked={savedArtifactKeys.has(ticketPinKey(entry.url))}
                   now={now}
                   theme={theme}
                   colors={colors}
@@ -791,6 +857,7 @@ function SideboardList({
                   key={entry.path}
                   entry={entry}
                   pinned={pinnedSet.has(filePinKey(entry.path))}
+                  bookmarked={savedArtifactKeys.has(filePinKey(entry.path))}
                   now={now}
                   theme={theme}
                   colors={colors}
@@ -829,6 +896,7 @@ function SideboardList({
                   colors={colors}
                   compact={compact}
                   pinnedSet={pinnedSet}
+                  bookmarkedSet={savedArtifactKeys}
                   menuOpenPath={menu?.target.kind === "image" ? menu.target.entry.path : null}
                   onOpen={(entry) =>
                     workspaceLayout.open({ panelId: "paseo/file", params: { path: entry.path } })
@@ -843,6 +911,7 @@ function SideboardList({
                     key={entry.path}
                     entry={entry}
                     pinned={pinnedSet.has(imagePinKey(entry.path))}
+                    bookmarked={savedArtifactKeys.has(imagePinKey(entry.path))}
                     now={now}
                     theme={theme}
                     colors={colors}
@@ -864,6 +933,7 @@ function SideboardList({
                   key={entry.url}
                   entry={entry}
                   pinned={pinnedSet.has(linkPinKey(entry.url))}
+                  bookmarked={savedArtifactKeys.has(linkPinKey(entry.url))}
                   now={now}
                   theme={theme}
                   colors={colors}
@@ -1019,6 +1089,7 @@ function SideboardRow({
   subtitleBottom,
   status,
   pinned,
+  bookmarked,
   timestamp,
   now,
   theme,
@@ -1035,6 +1106,7 @@ function SideboardRow({
   subtitleBottom?: string;
   status?: RowStatus | null;
   pinned: boolean;
+  bookmarked: boolean;
   timestamp: string;
   now: number;
   theme: PluginTheme;
@@ -1107,7 +1179,7 @@ function SideboardRow({
             >
               {title}
             </Text>
-            {pinned || timeLabel ? (
+            {pinned || bookmarked || timeLabel ? (
               <View
                 style={{
                   marginLeft: "auto",
@@ -1119,6 +1191,9 @@ function SideboardRow({
                 }}
               >
                 {pinned ? <Icon name="Pin" size={12} color={theme.colors.accent} /> : null}
+                {bookmarked ? (
+                  <Icon name="Bookmark" size={12} color={ARTIFACT_BOOKMARK_COLOR} />
+                ) : null}
                 {timeLabel ? (
                   <Text
                     numberOfLines={1}
@@ -1221,6 +1296,7 @@ function SideboardRow({
 function FileRow({
   entry,
   pinned,
+  bookmarked,
   now,
   theme,
   colors,
@@ -1231,6 +1307,7 @@ function FileRow({
 }: {
   entry: DocEntry;
   pinned: boolean;
+  bookmarked: boolean;
   now: number;
   theme: PluginTheme;
   colors: { hover: string; active: string };
@@ -1247,6 +1324,7 @@ function FileRow({
       subtitle={heading ? entry.name : entry.directory}
       subtitleBottom={heading ? entry.directory : undefined}
       pinned={pinned}
+      bookmarked={bookmarked}
       timestamp={entry.lastActivityAt}
       now={now}
       theme={theme}
@@ -1262,6 +1340,7 @@ function FileRow({
 function ImageRow({
   entry,
   pinned,
+  bookmarked,
   now,
   theme,
   colors,
@@ -1272,6 +1351,7 @@ function ImageRow({
 }: {
   entry: ImageEntry;
   pinned: boolean;
+  bookmarked: boolean;
   now: number;
   theme: PluginTheme;
   colors: { hover: string; active: string };
@@ -1286,6 +1366,7 @@ function ImageRow({
       title={entry.name}
       subtitle={entry.directory}
       pinned={pinned}
+      bookmarked={bookmarked}
       timestamp={entry.lastActivityAt}
       now={now}
       theme={theme}
@@ -1301,6 +1382,7 @@ function ImageRow({
 function LinkRow({
   entry,
   pinned,
+  bookmarked,
   now,
   theme,
   colors,
@@ -1311,6 +1393,7 @@ function LinkRow({
 }: {
   entry: LinkEntry;
   pinned: boolean;
+  bookmarked: boolean;
   now: number;
   theme: PluginTheme;
   colors: { hover: string; active: string };
@@ -1327,6 +1410,7 @@ function LinkRow({
       title={title}
       subtitle={subtitle}
       pinned={pinned}
+      bookmarked={bookmarked}
       timestamp={entry.lastActivityAt}
       now={now}
       theme={theme}
@@ -1342,6 +1426,7 @@ function LinkRow({
 function TicketRow({
   entry,
   pinned,
+  bookmarked,
   now,
   theme,
   colors,
@@ -1352,6 +1437,7 @@ function TicketRow({
 }: {
   entry: TicketEntry;
   pinned: boolean;
+  bookmarked: boolean;
   now: number;
   theme: PluginTheme;
   colors: { hover: string; active: string };
@@ -1369,6 +1455,7 @@ function TicketRow({
       subtitle={entry.title ? entry.identifier : ""}
       status={status}
       pinned={pinned}
+      bookmarked={bookmarked}
       timestamp={entry.lastActivityAt}
       now={now}
       theme={theme}
@@ -1384,6 +1471,7 @@ function TicketRow({
 function PullRequestCard({
   entry,
   pinned,
+  bookmarked,
   now,
   theme,
   colors,
@@ -1394,6 +1482,7 @@ function PullRequestCard({
 }: {
   entry: PullRequestEntry;
   pinned: boolean;
+  bookmarked: boolean;
   now: number;
   theme: PluginTheme;
   colors: { hover: string; active: string };
@@ -1461,7 +1550,7 @@ function PullRequestCard({
                 </Text>
               </View>
             ) : null}
-            {pinned || timeLabel ? (
+            {pinned || bookmarked || timeLabel ? (
               <View
                 style={{
                   marginLeft: "auto",
@@ -1472,6 +1561,9 @@ function PullRequestCard({
                 }}
               >
                 {pinned ? <Icon name="Pin" size={12} color={theme.colors.accent} /> : null}
+                {bookmarked ? (
+                  <Icon name="Bookmark" size={12} color={ARTIFACT_BOOKMARK_COLOR} />
+                ) : null}
                 {timeLabel ? (
                   <Text
                     numberOfLines={1}

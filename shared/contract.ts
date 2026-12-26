@@ -80,6 +80,75 @@ export const ticketEntrySchema = z.object({
 });
 export type TicketEntry = z.output<typeof ticketEntrySchema>;
 
+export const artifactKindSchema = z.enum(["file", "image", "pullRequest", "ticket", "link"]);
+export type ArtifactKind = z.output<typeof artifactKindSchema>;
+
+export const artifactGroupSchema = z.enum(["date", "folder", "workspace"]);
+export type ArtifactGroup = z.output<typeof artifactGroupSchema>;
+
+export const artifactSortSchema = z.enum(["newest", "oldest", "title"]);
+export type ArtifactSort = z.output<typeof artifactSortSchema>;
+
+export const artifactOriginSchema = z.object({
+  workspaceId: z.string().nullable(),
+  workspaceName: z.string().nullable(),
+  projectId: z.string().nullable(),
+  projectName: z.string().nullable(),
+  branch: z.string().nullable(),
+  workspaceDirectory: z.string().nullable().default(null),
+  projectRootPath: z.string().nullable().default(null),
+});
+export type ArtifactOrigin = z.output<typeof artifactOriginSchema>;
+
+export const artifactEntrySchema = z.object({
+  key: z.string(),
+  kind: artifactKindSchema,
+  title: z.string(),
+  path: z.string().nullable(),
+  url: z.string().nullable(),
+  folder: z.string().nullable(),
+  origin: artifactOriginSchema,
+  addedAt: z.string(),
+});
+export type ArtifactEntry = z.output<typeof artifactEntrySchema>;
+
+export const artifactCandidateSchema = z.object({
+  kind: artifactKindSchema,
+  title: z.string().trim().min(1),
+  path: z.string().nullable(),
+  url: z.string().nullable(),
+  origin: artifactOriginSchema,
+});
+export type ArtifactCandidate = z.output<typeof artifactCandidateSchema>;
+
+export const artifactsWatch = defineSubscription({
+  name: "artifacts.watch",
+  input: z.object({}),
+  event: z.object({ entries: z.array(artifactEntrySchema) }),
+});
+
+export const artifactSave = defineRpc({
+  name: "artifacts.save",
+  input: z.object({ candidate: artifactCandidateSchema }),
+  output: z.object({
+    ok: z.boolean(),
+    key: z.string().nullable(),
+    alreadySaved: z.boolean(),
+  }),
+});
+
+export const artifactRemove = defineRpc({
+  name: "artifacts.remove",
+  input: z.object({ key: z.string() }),
+  output: z.object({ ok: z.boolean() }),
+});
+
+export const artifactsCheck = defineRpc({
+  name: "artifacts.check",
+  input: z.object({}),
+  output: z.object({ missing: z.array(z.string()) }),
+});
+
 export const sideboardWatch = defineSubscription({
   name: "sideboard.watch",
   input: z.object({ agentId: z.string() }),
@@ -117,6 +186,8 @@ export const sideboardPrefsSchema = z.object({
   removedTickets: z.record(z.string(), z.array(z.string())).default({}),
   pinned: z.record(z.string(), z.array(z.string())).default({}),
   imagesView: imagesViewSchema.default("grid"),
+  artifactsGroup: artifactGroupSchema.default("date"),
+  artifactsSort: artifactSortSchema.default("newest"),
 });
 export type SideboardPrefs = z.output<typeof sideboardPrefsSchema>;
 export const sideboardPrefsSettings = defineSettings({
