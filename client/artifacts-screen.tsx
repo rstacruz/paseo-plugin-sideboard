@@ -356,6 +356,7 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   const [group, setGroup] = useState<ArtifactGroup>("date");
   const [sort, setSort] = useState<ArtifactSort>("newest");
   const [hydrated, setHydrated] = useState(false);
+  const [saveEpoch, setSaveEpoch] = useState(0);
   const touchedGroupRef = useRef(false);
   const touchedSortRef = useRef(false);
   const settingsRef = useRef(settings);
@@ -404,17 +405,30 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
     }
     pendingViewRef.current = null;
     savingViewRef.current = true;
-    void current
-      .save(
-        { ...current.values, artifactsGroup: pending.group, artifactsSort: pending.sort },
-        current.revision,
+    void Promise.resolve()
+      .then(() =>
+        current.save(
+          { ...current.values, artifactsGroup: pending.group, artifactsSort: pending.sort },
+          current.revision,
+        ),
       )
-      .then((saved) => {
-        savingViewRef.current = false;
-        if (!saved) {
+      .then(
+        (saved) => {
+          if (saved) {
+            failedViewRef.current = null;
+            return;
+          }
           failedViewRef.current = pending;
           void current.reload();
-        }
+        },
+        () => {
+          failedViewRef.current = pending;
+          void current.reload();
+        },
+      )
+      .finally(() => {
+        savingViewRef.current = false;
+        setSaveEpoch((epoch) => epoch + 1);
       });
   }, []);
 
@@ -435,7 +449,7 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
     if (failedViewRef.current?.group === group && failedViewRef.current?.sort === sort) return;
     pendingViewRef.current = { group, sort };
     flushViewSave();
-  }, [hydrated, group, sort, settingsStatus, settingsValues, flushViewSave]);
+  }, [hydrated, group, sort, settingsStatus, settingsValues, saveEpoch, flushViewSave]);
 
   useEffect(() => {
     if (selectedKey === null || entries === null) return;
