@@ -46,6 +46,21 @@ export interface PullRequestRef {
   number: number | null;
 }
 
+export interface PullRequestReferenceInput {
+  url: string;
+  prefix: string;
+  number: number | null;
+  projectPath: string | null;
+  forgeLabel: string;
+}
+
+/** Display reference such as `acme/mobile-app #128`, falling back to the URL. */
+export function pullRequestReference(entry: PullRequestReferenceInput) {
+  const number = entry.number === null ? "" : `${entry.prefix}${entry.number}`;
+  const repo = entry.projectPath ?? entry.forgeLabel;
+  return `${repo}${number ? ` ${number}` : ""}`.trim() || entry.url;
+}
+
 export function forgeInfoFor(id: string) {
   if (!Object.hasOwn(FORGE_INFO, id)) return null;
   return FORGE_INFO[id as PullRequestForge];

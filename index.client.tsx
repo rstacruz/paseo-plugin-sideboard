@@ -1,4 +1,6 @@
 import type { PluginClientContext, PluginWorkspaceLayout } from "@getpaseo/plugin/client";
+import { ArtifactsScreen } from "./client/artifacts-screen";
+import { ArtifactsSidebarItem } from "./client/artifacts-sidebar-item";
 import { SideboardPanel } from "./client/sideboard-panel";
 
 function openSideboardInSidebar(workspaceLayout: PluginWorkspaceLayout) {
@@ -73,11 +75,46 @@ export default function contribute(client: PluginClientContext) {
     ],
   });
 
+  const cleanupArtifactsScreen = client.addScreen({
+    id: "artifacts",
+    title: "Artifacts",
+    Component: ArtifactsScreen,
+  });
+
+  const cleanupArtifactsSidebar = client.addSidebarHeaderItem({
+    id: "artifacts",
+    title: "Artifacts",
+    Component: ArtifactsSidebarItem,
+  });
+
+  const cleanupArtifactsCommand = client.addCommandCenterItem({
+    id: "artifacts-open",
+    title: "Artifacts: Open artifacts",
+    icon: "Bookmark",
+    keywords: [
+      "artifacts",
+      "saved",
+      "catalog",
+      "files",
+      "images",
+      "links",
+      "pull requests",
+      "tickets",
+    ],
+    context: "global",
+    onSelect({ openScreen }) {
+      openScreen({ screenId: "artifacts" });
+    },
+  });
+
   return () => {
     cleanupAction();
     cleanupKeybinding();
     cleanupPanel();
     cleanupAgentCommand();
     cleanupWorkspaceCommand();
+    cleanupArtifactsScreen();
+    cleanupArtifactsSidebar();
+    cleanupArtifactsCommand();
   };
 }

@@ -1,0 +1,841 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { PluginServerContext } from "@getpaseo/plugin/server";
+import contribute from "../index.server";
+import {
+  artifactRead,
+  artifactRemove,
+  artifactSave,
+  artifactsCheck,
+} from "../shared/contract";
+import {
+  ARTIFACT_LINKS_GROUP,
+  ARTIFACT_NO_FOLDER_GROUP,
+  ARTIFACT_NO_WORKSPACE_GROUP,
+  artifactDateGroup,
+  artifactFolderGroup,
+  artifactGroupLabel,
+  artifactKey,
+  artifactLocation,
+  artifactTitle,
+  artifactWorkspaceGroup,
+  groupArtifacts,
+  validateArtifactCandidate,
+} from "../shared/artifacts";
+import {
+  artifactCandidateSchema,
+  sideboardPrefsSchema,
+  type ArtifactCandidate,
+  type ArtifactEntry,
+  type ArtifactOrigin,
+} from "../shared/contract";
+import {
+  checkMissing,
+  MAX_ARTIFACT_IMAGE_BYTES,
+  MAX_ARTIFACT_TEXT_BYTES,
+  readArtifact,
+} from "../server/artifacts-content";
+import { ArtifactsStore } from "../server/artifacts-store";
+import { collapseHomePath } from "../server/paths";
+
+const T1 = "2026-12-26T10:15:00.000Z";
+const T2 = "2026-12-27T09:30:00.000Z";
+
+function localIso(year: number, monthIndex: number, day: number, hour = 12) {
+  return new Date(year, monthIndex, day, hour).toISOString();
+}
+
+const ORIGIN: ArtifactOrigin = {
+  workspaceId: "ws_auth",
+  workspaceName: "Auth refactor",
+  projectId: "proj_mobile",
+  projectName: "acme/mobile-app",
+  branch: "rico/auth-refactor",
+};
+
+const OTHER_ORIGIN: ArtifactOrigin = {
+  workspaceId: "ws_billing",
+  workspaceName: "Billing",
+  projectId: "proj_api",
+  projectName: "acme/api",
+  branch: "rico/billing-fix",
+};
+
+const NO_WORKSPACE_ORIGIN: ArtifactOrigin = {
+  workspaceId: null,
+  workspaceName: null,
+  projectId: null,
+  projectName: null,
+  branch: null,
+};
+
+function makeCandidate(overrides: Partial<ArtifactCandidate> = {}) {
+  const kind = overrides.kind ?? "file";
+  const fileKind = kind === "file" || kind === "image";
+  const candidate: ArtifactCandidate = {
+    kind,
+    title: "Auth refactor plan",
+    path: fileKind ? "/tmp/example.md" : null,
+    url: fileKind ? null : "https://example.com/item",
+    origin: ORIGIN,
+    ...overrides,
+  };
+  return candidate;
+}
+
+function makeEntry(
+  overrides: Partial<ArtifactEntry> & Pick<ArtifactEntry, "key" | "kind" | "title">,
+) {
+  const fileKind = overrides.kind === "file" || overrides.kind === "image";
+  const entry: ArtifactEntry = {
+    path: fileKind ? "/tmp/example.md" : null,
+    url: fileKind ? null : "https://example.com/item",
+    folder: fileKind ? "~/tmp" : null,
+    origin: ORIGIN,
+    addedAt: T1,
+    ...overrides,
+  };
+  return entry;
+}
+
+async function main() {
+  {
+    assert.equal(
+      artifactKey({ kind: "file", path: "/tmp/a.md", url: null }),
+      "file:/tmp/a.md",
+    );
+    assert.equal(
+      artifactKey({ kind: "image", path: "/tmp/a.png", url: null }),
+      "image:/tmp/a.png",
+    );
+    assert.equal(
+      artifactKey({
+        kind: "pullRequest",
+        path: null,
+        url: "https://github.com/acme/mobile-app/pull/128",
+      }),
+      "pr:https://github.com/acme/mobile-app/pull/128",
+    );
+    assert.equal(
+      artifactKey({
+        kind: "ticket",
+        path: null,
+        url: "https://linear.app/acme/issue/ENG-123",
+      }),
+      "ticket:https://linear.app/acme/issue/ENG-123",
+    );
+    assert.equal(
+      artifactKey({ kind: "link", path: null, url: "https://example.com/" }),
+      "link:https://example.com/",
+    );
+    assert.throws(() => artifactKey({ kind: "file", path: null, url: null }));
+    assert.equal(
+      artifactLocation({ kind: "image", path: "/tmp/a.png", url: null }),
+      "/tmp/a.png",
+    );
+    assert.equal(
+      artifactLocation({ kind: "link", path: null, url: "https://example.com/" }),
+      "https://example.com/",
+    );
+    assert.equal(artifactTitle(null, "auth-plan.md"), "auth-plan.md");
+    assert.equal(artifactTitle("  Auth plan  ", "auth-plan.md"), "Auth plan");
+    assert.equal(artifactTitle("   ", "auth-plan.md"), "auth-plan.md");
+  }
+
+  {
+    const valid: Array<[ArtifactCandidate, string]> = [
+      [
+        makeCandidate({ kind: "file", title: "Auth plan", path: "/tmp/auth.md" }),
+        "file:/tmp/auth.md",
+      ],
+      [
+        makeCandidate({ kind: "image", title: "Shot", path: "/tmp/shot.png" }),
+        "image:/tmp/shot.png",
+      ],
+      [
+        makeCandidate({
+          kind: "pullRequest",
+          title: "PR",
+          url: "https://github.com/acme/mobile-app/pull/128",
+        }),
+        "pr:https://github.com/acme/mobile-app/pull/128",
+      ],
+      [
+        makeCandidate({
+          kind: "ticket",
+          title: "Ticket",
+          url: "https://linear.app/acme/issue/ENG-1",
+        }),
+        "ticket:https://linear.app/acme/issue/ENG-1",
+      ],
+      [
+        makeCandidate({ kind: "link", title: "Docs", url: "https://example.com/docs" }),
+        "link:https://example.com/docs",
+      ],
+    ];
+    for (const [candidate, key] of valid) {
+      assert.deepEqual(validateArtifactCandidate(candidate), { ok: true, key });
+    }
+
+    const invalid: Array<[ArtifactCandidate, string]> = [
+      [makeCandidate({ title: "   " }), "Artifact title is required"],
+      [makeCandidate({ kind: "file", path: "docs/auth.md" }), "file artifact path must be absolute"],
+      [makeCandidate({ kind: "image", path: null }), "image artifacts require a path"],
+      [
+        makeCandidate({ kind: "file", path: "/tmp/a.md", url: "https://example.com" }),
+        "file artifacts must not include a url",
+      ],
+      [makeCandidate({ kind: "link", url: null }), "link artifacts require a url"],
+      [
+        makeCandidate({ kind: "link", url: "ftp://example.com/file" }),
+        "link artifact url must use http or https",
+      ],
+      [
+        makeCandidate({ kind: "pullRequest", url: "https://example.com/pr/1", path: "/tmp/a.md" }),
+        "pullRequest artifacts must not include a path",
+      ],
+    ];
+    for (const [candidate, error] of invalid) {
+      assert.deepEqual(validateArtifactCandidate(candidate), { ok: false, error });
+    }
+    assert.equal(artifactCandidateSchema.safeParse(makeCandidate({ title: "   " })).success, false);
+    assert.equal(
+      artifactCandidateSchema.parse(makeCandidate({ title: "  Trimmed  " })).title,
+      "Trimmed",
+    );
+  }
+
+  {
+    const defaults = sideboardPrefsSchema.parse({});
+    assert.equal(defaults.artifactsGroup, "date");
+    assert.equal(defaults.artifactsSort, "newest");
+    assert.equal(defaults.imagesView, "grid");
+    const custom = sideboardPrefsSchema.parse({
+      artifactsGroup: "folder",
+      artifactsSort: "title",
+    });
+    assert.equal(custom.artifactsGroup, "folder");
+    assert.equal(custom.artifactsSort, "title");
+    assert.equal(sideboardPrefsSchema.safeParse({ artifactsGroup: "kind" }).success, false);
+    assert.equal(sideboardPrefsSchema.safeParse({ artifactsSort: "manual" }).success, false);
+  }
+
+  {
+    const file = makeEntry({
+      key: "file:/home/rsc/Dev/acme/mobile-app/docs/auth/auth-plan.md",
+      kind: "file",
+      title: "Auth refactor plan",
+      path: "/home/rsc/Dev/acme/mobile-app/docs/auth/auth-plan.md",
+      folder: "~/Dev/acme/mobile-app/docs/auth",
+      addedAt: localIso(2026, 11, 26, 10),
+    });
+    const image = makeEntry({
+      key: "image:/home/rsc/Dev/acme/mobile-app/docs/auth/screens/login-states.png",
+      kind: "image",
+      title: "login-states.png",
+      path: "/home/rsc/Dev/acme/mobile-app/docs/auth/screens/login-states.png",
+      folder: "~/Dev/acme/mobile-app/docs/auth/screens",
+      addedAt: localIso(2026, 10, 20, 9),
+    });
+    const pr = makeEntry({
+      key: "pr:https://github.com/acme/mobile-app/pull/128",
+      kind: "pullRequest",
+      title: "fix: align sidebar icons and spacing",
+      path: null,
+      url: "https://github.com/acme/mobile-app/pull/128",
+      folder: null,
+      addedAt: localIso(2026, 11, 25, 15),
+    });
+    const link = makeEntry({
+      key: "link:https://example.com/design",
+      kind: "link",
+      title: "Design notes",
+      path: null,
+      url: "https://example.com/design",
+      folder: null,
+      origin: NO_WORKSPACE_ORIGIN,
+      addedAt: localIso(2026, 11, 1, 8),
+    });
+    const ticket = makeEntry({
+      key: "ticket:https://linear.app/acme/issue/ENG-123",
+      kind: "ticket",
+      title: "ENG-123 login issue",
+      path: null,
+      url: "https://linear.app/acme/issue/ENG-123",
+      folder: null,
+      origin: OTHER_ORIGIN,
+      addedAt: localIso(2026, 10, 5, 12),
+    });
+    const entries = [file, image, pr, link, ticket];
+
+    assert.equal(artifactDateGroup(localIso(2026, 11, 26, 10)), "December 2026");
+    assert.equal(artifactDateGroup("not-a-date"), "Unknown date");
+
+    const dateNewest = groupArtifacts(entries, { group: "date", sort: "newest" });
+    assert.deepEqual(
+      dateNewest.map((section) => section.label),
+      ["December 2026", "November 2026"],
+    );
+    assert.deepEqual(
+      dateNewest[0].entries.map((entry) => entry.key),
+      [file.key, pr.key, link.key],
+    );
+    assert.deepEqual(
+      dateNewest[1].entries.map((entry) => entry.key),
+      [image.key, ticket.key],
+    );
+
+    const dateOldest = groupArtifacts(entries, { group: "date", sort: "oldest" });
+    assert.deepEqual(
+      dateOldest.map((section) => section.label),
+      ["November 2026", "December 2026"],
+    );
+    assert.deepEqual(
+      dateOldest[0].entries.map((entry) => entry.key),
+      [ticket.key, image.key],
+    );
+    assert.deepEqual(
+      dateOldest[1].entries.map((entry) => entry.key),
+      [link.key, pr.key, file.key],
+    );
+
+    const dateTitle = groupArtifacts(entries, { group: "date", sort: "title" });
+    assert.deepEqual(
+      dateTitle.map((section) => section.label),
+      ["December 2026", "November 2026"],
+    );
+    assert.deepEqual(
+      dateTitle[0].entries.map((entry) => entry.title),
+      ["Auth refactor plan", "Design notes", "fix: align sidebar icons and spacing"],
+    );
+    assert.deepEqual(
+      dateTitle[1].entries.map((entry) => entry.title),
+      ["ENG-123 login issue", "login-states.png"],
+    );
+
+    assert.equal(artifactFolderGroup({ kind: "file", folder: "~/docs" }), "~/docs");
+    assert.equal(
+      artifactFolderGroup({ kind: "file", folder: null }),
+      ARTIFACT_NO_FOLDER_GROUP,
+    );
+    assert.equal(
+      artifactFolderGroup({ kind: "link", folder: "ignored" }),
+      ARTIFACT_LINKS_GROUP,
+    );
+    assert.equal(
+      artifactWorkspaceGroup(ORIGIN),
+      "Auth refactor · acme/mobile-app",
+    );
+    assert.equal(artifactWorkspaceGroup(NO_WORKSPACE_ORIGIN), ARTIFACT_NO_WORKSPACE_GROUP);
+
+    const folderNewest = groupArtifacts(entries, { group: "folder", sort: "newest" });
+    assert.deepEqual(
+      folderNewest.map((section) => section.label),
+      [
+        "~/Dev/acme/mobile-app/docs/auth",
+        ARTIFACT_LINKS_GROUP,
+        "~/Dev/acme/mobile-app/docs/auth/screens",
+      ],
+    );
+    assert.deepEqual(
+      folderNewest[1].entries.map((entry) => entry.key),
+      [pr.key, link.key, ticket.key],
+    );
+
+    const workspaceNewest = groupArtifacts(entries, { group: "workspace", sort: "newest" });
+    assert.deepEqual(
+      workspaceNewest.map((section) => section.label),
+      ["Auth refactor · acme/mobile-app", ARTIFACT_NO_WORKSPACE_GROUP, "Billing · acme/api"],
+    );
+    assert.deepEqual(
+      workspaceNewest[0].entries.map((entry) => entry.key),
+      [file.key, pr.key, image.key],
+    );
+
+    const workspaceTitle = groupArtifacts(entries, { group: "workspace", sort: "title" });
+    assert.deepEqual(
+      workspaceTitle.map((section) => section.label),
+      ["Auth refactor · acme/mobile-app", "Billing · acme/api", ARTIFACT_NO_WORKSPACE_GROUP],
+    );
+    assert.equal(artifactGroupLabel(file, "folder"), "~/Dev/acme/mobile-app/docs/auth");
+
+    const searchCases: Array<[string, string, string[]]> = [
+      ["LOGIN", "November 2026", [image.key, ticket.key]],
+      ["github.com/acme/mobile-app/pull/128", "December 2026", [pr.key]],
+      ["screens", "November 2026", [image.key]],
+      ["Billing", "November 2026", [ticket.key]],
+      ["acme/api", "November 2026", [ticket.key]],
+      ["billing-fix", "November 2026", [ticket.key]],
+    ];
+    for (const [query, label, keys] of searchCases) {
+      const matches = groupArtifacts(entries, { group: "date", sort: "newest", query });
+      assert.equal(matches.length, 1, `query ${query} keeps one group`);
+      assert.equal(matches[0].label, label);
+      assert.deepEqual(
+        matches[0].entries.map((entry) => entry.key),
+        keys,
+      );
+    }
+    const billingMatch = groupArtifacts(entries, {
+      group: "workspace",
+      sort: "newest",
+      query: "Billing",
+    });
+    assert.deepEqual(
+      billingMatch.map((section) => section.label),
+      ["Billing · acme/api"],
+    );
+    assert.deepEqual(
+      groupArtifacts(entries, { group: "date", sort: "newest", query: "no-such-thing" }),
+      [],
+    );
+    assert.equal(
+      groupArtifacts(entries, { group: "date", sort: "newest", query: "   " }).length,
+      2,
+    );
+  }
+
+  const dir = await mkdtemp(path.join(tmpdir(), "sideboard-artifacts-"));
+  const originalError = console.error;
+  const originalPaseoHome = process.env.PASEO_HOME;
+  try {
+    {
+      console.error = () => {};
+      const filePath = path.join(dir, "catalog", "artifacts.json");
+      const docsDir = path.join(dir, "docs");
+      await mkdir(docsDir, { recursive: true });
+      const file = path.join(docsDir, "auth-plan.md");
+      await writeFile(file, "auth content");
+
+      const store = new ArtifactsStore({ filePath, now: () => new Date(T1) });
+      assert.deepEqual(store.snapshot(), []);
+      const storeEvents: ArtifactEntry[][] = [];
+      const offStore = store.subscribe((entries) => storeEvents.push(entries));
+      const fileCandidate = makeCandidate({
+        kind: "file",
+        title: "Auth refactor plan",
+        path: file,
+      });
+      assert.deepEqual(await store.save(fileCandidate), {
+        ok: true,
+        key: `file:${file}`,
+        alreadySaved: false,
+      });
+      assert.equal(storeEvents.length, 1);
+      const snapshot = store.snapshot();
+      assert.equal(snapshot.length, 1);
+      assert.equal(snapshot[0].key, `file:${file}`);
+      assert.equal(snapshot[0].title, "Auth refactor plan");
+      assert.equal(snapshot[0].path, file);
+      assert.equal(snapshot[0].url, null);
+      assert.equal(snapshot[0].folder, collapseHomePath(path.dirname(file)));
+      assert.equal(snapshot[0].addedAt, T1);
+      assert.deepEqual(snapshot[0].origin, ORIGIN);
+      offStore();
+      const persisted = JSON.parse(await readFile(filePath, "utf8"));
+      assert.equal(persisted.version, 1);
+      assert.equal(persisted.entries[0].key, `file:${file}`);
+
+      const reloaded = new ArtifactsStore({ filePath, now: () => new Date(T2) });
+      assert.deepEqual(reloaded.snapshot(), snapshot);
+
+      const reloadEvents: ArtifactEntry[][] = [];
+      const offReload = reloaded.subscribe((entries) => reloadEvents.push(entries));
+      const updatedOrigin: ArtifactOrigin = { ...ORIGIN, branch: "rico/other-branch" };
+      assert.deepEqual(
+        await reloaded.save(
+          makeCandidate({
+            kind: "file",
+            title: "Auth plan v2",
+            path: file,
+            origin: updatedOrigin,
+          }),
+        ),
+        { ok: true, key: `file:${file}`, alreadySaved: true },
+      );
+      assert.equal(reloaded.snapshot().length, 1);
+      assert.equal(reloaded.snapshot()[0].addedAt, T1);
+      assert.equal(reloaded.snapshot()[0].title, "Auth plan v2");
+      assert.deepEqual(reloaded.snapshot()[0].origin, updatedOrigin);
+      assert.equal(reloadEvents.length, 1);
+
+      const prUrl = "https://github.com/acme/mobile-app/pull/128";
+      const linkUrl = "https://example.com/design";
+      const concurrent = await Promise.all([
+        reloaded.save(
+          makeCandidate({ kind: "pullRequest", title: "PR 128", url: prUrl }),
+          new Date(T2),
+        ),
+        reloaded.save(makeCandidate({ kind: "link", title: "Design notes", url: linkUrl }), T2),
+      ]);
+      assert.ok(concurrent.every((result) => result.ok && !result.alreadySaved));
+      const afterConcurrent = new ArtifactsStore({ filePath }).snapshot();
+      assert.deepEqual(
+        afterConcurrent.map((entry) => entry.key),
+        [`file:${file}`, `pr:${prUrl}`, `link:${linkUrl}`],
+      );
+      const prEntry = afterConcurrent.find((entry) => entry.kind === "pullRequest");
+      assert.ok(prEntry);
+      assert.equal(prEntry.folder, null);
+      assert.equal(prEntry.url, prUrl);
+      assert.equal(prEntry.path, null);
+      assert.equal(prEntry.addedAt, T2);
+      assert.equal(reloadEvents.length, 3);
+
+      const countBeforeRemove = reloaded.snapshot().length;
+      assert.deepEqual(await reloaded.remove(`link:${linkUrl}`), { ok: true });
+      assert.equal(reloaded.snapshot().length, countBeforeRemove - 1);
+      assert.equal(
+        reloaded.snapshot().some((entry) => entry.key === `link:${linkUrl}`),
+        false,
+      );
+      assert.deepEqual(await reloaded.remove("file:/not/there"), { ok: true });
+      assert.equal(reloadEvents.length, 4);
+      assert.equal(new ArtifactsStore({ filePath }).snapshot().length, countBeforeRemove - 1);
+      offReload();
+
+      const countBeforeInvalid = reloaded.snapshot().length;
+      const invalid: ArtifactCandidate[] = [
+        makeCandidate({ kind: "file", title: "   ", path: file }),
+        makeCandidate({ kind: "file", title: "Relative", path: "docs/auth-plan.md" }),
+      ];
+      for (const candidate of invalid) {
+        assert.deepEqual(await reloaded.save(candidate), {
+          ok: false,
+          key: null,
+          alreadySaved: false,
+        });
+      }
+      assert.equal(reloaded.snapshot().length, countBeforeInvalid);
+      assert.equal(new ArtifactsStore({ filePath }).snapshot().length, countBeforeInvalid);
+
+      assert.deepEqual(await reloaded.checkMissing(), []);
+      await rm(file);
+      assert.deepEqual(await reloaded.checkMissing(), [`file:${file}`]);
+      await reloaded.flush();
+    }
+
+    {
+      const corruptPath = path.join(dir, "corrupt", "artifacts.json");
+      await mkdir(path.dirname(corruptPath), { recursive: true });
+      const corruptContent = "{ not json";
+      await writeFile(corruptPath, corruptContent);
+      const corruptStore = new ArtifactsStore({
+        filePath: corruptPath,
+        now: () => new Date("2026-12-27T01:02:03.004Z"),
+      });
+      assert.deepEqual(corruptStore.snapshot(), []);
+      const backup = path.join(
+        path.dirname(corruptPath),
+        "artifacts.corrupt-2026-12-27T01-02-03-004Z.json",
+      );
+      assert.equal(existsSync(backup), true);
+      assert.equal(await readFile(backup, "utf8"), corruptContent);
+      assert.equal(existsSync(corruptPath), false);
+
+      const schemaPath = path.join(dir, "bad-schema", "artifacts.json");
+      await mkdir(path.dirname(schemaPath), { recursive: true });
+      await writeFile(schemaPath, JSON.stringify({ version: 2, entries: [] }));
+      assert.deepEqual(new ArtifactsStore({ filePath: schemaPath }).snapshot(), []);
+      assert.equal(
+        (await readdir(path.dirname(schemaPath))).some((name) =>
+          name.startsWith("artifacts.corrupt-"),
+        ),
+        true,
+      );
+
+      const recoveredFile = path.join(dir, "docs", "recovered.md");
+      await writeFile(recoveredFile, "hello");
+      assert.equal(
+        (
+          await corruptStore.save(
+            makeCandidate({ kind: "file", title: "Recovered", path: recoveredFile }),
+          )
+        ).ok,
+        true,
+      );
+      const recovered = JSON.parse(await readFile(corruptPath, "utf8"));
+      assert.equal(recovered.entries.length, 1);
+      assert.equal(await readFile(backup, "utf8"), corruptContent);
+    }
+
+    {
+      console.error = originalError;
+      const readsDir = path.join(dir, "reads");
+      await mkdir(readsDir, { recursive: true });
+      const smallPath = path.join(readsDir, "small.md");
+      await writeFile(smallPath, "hello artifacts");
+      const smallEntry = makeEntry({
+        key: `file:${smallPath}`,
+        kind: "file",
+        title: "Small",
+        path: smallPath,
+      });
+      assert.deepEqual(await readArtifact(smallEntry), {
+        ok: true,
+        kind: "text",
+        text: "hello artifacts",
+        truncated: false,
+      });
+
+      const bigPath = path.join(readsDir, "big.txt");
+      const bigContent = "a".repeat(MAX_ARTIFACT_TEXT_BYTES + 100);
+      await writeFile(bigPath, bigContent);
+      const bigEntry = makeEntry({
+        key: `file:${bigPath}`,
+        kind: "file",
+        title: "Big",
+        path: bigPath,
+      });
+      const bigResult = await readArtifact(bigEntry);
+      assert.equal(bigResult.ok, true);
+      if (bigResult.ok && bigResult.kind === "text") {
+        assert.equal(bigResult.truncated, true);
+        assert.equal(bigResult.text, "a".repeat(MAX_ARTIFACT_TEXT_BYTES));
+        assert.equal(Buffer.byteLength(bigResult.text, "utf8"), MAX_ARTIFACT_TEXT_BYTES);
+      } else {
+        assert.fail("expected truncated text result");
+      }
+
+      const exactPath = path.join(readsDir, "exact.txt");
+      await writeFile(exactPath, "b".repeat(MAX_ARTIFACT_TEXT_BYTES));
+      const exactResult = await readArtifact(
+        makeEntry({ key: `file:${exactPath}`, kind: "file", title: "Exact", path: exactPath }),
+      );
+      assert.equal(exactResult.ok, true);
+      if (exactResult.ok && exactResult.kind === "text") {
+        assert.equal(exactResult.truncated, false);
+        assert.equal(exactResult.text.length, MAX_ARTIFACT_TEXT_BYTES);
+      } else {
+        assert.fail("expected exact text result");
+      }
+
+      const missingPath = path.join(readsDir, "missing.md");
+      const missingEntry = makeEntry({
+        key: `file:${missingPath}`,
+        kind: "file",
+        title: "Missing",
+        path: missingPath,
+      });
+      assert.deepEqual(await readArtifact(missingEntry), {
+        ok: false,
+        error: "Artifact is missing",
+      });
+
+      const dirEntry = makeEntry({
+        key: `file:${readsDir}`,
+        kind: "file",
+        title: "Dir",
+        path: readsDir,
+      });
+      assert.deepEqual(await readArtifact(dirEntry), {
+        ok: false,
+        error: "Artifact is not a file",
+      });
+      assert.deepEqual(await checkMissing([dirEntry]), [dirEntry.key]);
+
+      const pngPath = path.join(readsDir, "shot.png");
+      const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+      await writeFile(pngPath, pngBytes);
+      const pngEntry = makeEntry({
+        key: `image:${pngPath}`,
+        kind: "image",
+        title: "shot.png",
+        path: pngPath,
+      });
+      const pngResult = await readArtifact(pngEntry);
+      assert.equal(pngResult.ok, true);
+      if (pngResult.ok && pngResult.kind === "image") {
+        assert.equal(
+          pngResult.dataUrl,
+          `data:image/png;base64,${pngBytes.toString("base64")}`,
+        );
+      } else {
+        assert.fail("expected image result");
+      }
+
+      const hugePath = path.join(readsDir, "huge.png");
+      await writeFile(hugePath, Buffer.alloc(MAX_ARTIFACT_IMAGE_BYTES + 1));
+      const hugeResult = await readArtifact(
+        makeEntry({ key: `image:${hugePath}`, kind: "image", title: "huge.png", path: hugePath }),
+      );
+      assert.deepEqual(hugeResult, { ok: false, error: "Image is too large to preview" });
+
+      const bmpPath = path.join(readsDir, "pic.bmp");
+      await writeFile(bmpPath, "bmp");
+      const bmpResult = await readArtifact(
+        makeEntry({ key: `image:${bmpPath}`, kind: "image", title: "pic.bmp", path: bmpPath }),
+      );
+      assert.deepEqual(bmpResult, { ok: false, error: "Unsupported image type" });
+
+      const linkEntry = makeEntry({
+        key: "link:https://example.com",
+        kind: "link",
+        title: "Example",
+        path: null,
+        url: "https://example.com",
+      });
+      assert.deepEqual(await readArtifact(linkEntry), {
+        ok: false,
+        error: "Only saved files and images can be previewed",
+      });
+      assert.deepEqual(await checkMissing([linkEntry, missingEntry, pngEntry, dirEntry]), [
+        missingEntry.key,
+        dirEntry.key,
+      ]);
+    }
+
+    {
+      console.error = () => {};
+      const home = path.join(dir, "paseo-home");
+      process.env.PASEO_HOME = home;
+      const handlers = new Map<string, (input: never, context: never) => unknown>();
+      const fakeServer = Object.assign({} as PluginServerContext, {
+        handle(contract: { name: string }, handler: (input: never, context: never) => unknown) {
+          handlers.set(contract.name, handler);
+        },
+        addHook() {
+          return () => {};
+        },
+      });
+      const cleanup = contribute(fakeServer);
+      try {
+        for (const name of [
+          "artifacts.watch",
+          "artifacts.save",
+          "artifacts.remove",
+          "artifacts.check",
+          "artifacts.read",
+        ]) {
+          assert.equal(handlers.has(name), true, `handler registered: ${name}`);
+        }
+
+        const pushed: Array<{ entries: ArtifactEntry[] }> = [];
+        const controller = new AbortController();
+        const watchCleanup = invokeHandler(
+          handlers,
+          "artifacts.watch",
+          {},
+          {
+            paseo: {},
+            signal: controller.signal,
+            push: async (event: { entries: ArtifactEntry[] }) => {
+              pushed.push(event);
+            },
+          },
+        );
+        assert.ok(watchCleanup instanceof Function, "watch returns a cleanup function");
+        assert.deepEqual(pushed[0], { entries: [] });
+
+        const sourcePath = path.join(dir, "handler.md");
+        await writeFile(sourcePath, "handler content");
+        const candidate = makeCandidate({
+          kind: "file",
+          title: "Handler save",
+          path: sourcePath,
+        });
+        const saveResult = artifactSave.output.parse(
+          await invokeHandler(handlers, "artifacts.save", { candidate }, { paseo: {} }),
+        );
+        assert.deepEqual(saveResult, {
+          ok: true,
+          key: `file:${sourcePath}`,
+          alreadySaved: false,
+        });
+        assert.equal(pushed.length, 2);
+        assert.equal(pushed[1].entries.length, 1);
+        assert.equal(pushed[1].entries[0].key, `file:${sourcePath}`);
+        assert.equal(
+          existsSync(path.join(home, "plugin-data", "paseo-sideboard", "artifacts.json")),
+          true,
+        );
+
+        assert.deepEqual(
+          artifactRead.output.parse(
+            await invokeHandler(handlers, "artifacts.read", { key: `file:${sourcePath}` }, { paseo: {} }),
+          ),
+          { ok: true, kind: "text", text: "handler content", truncated: false },
+        );
+        assert.deepEqual(
+          artifactRead.output.parse(
+            await invokeHandler(handlers, "artifacts.read", { key: "file:/not/in/catalog" }, { paseo: {} }),
+          ),
+          { ok: false, error: "Artifact is not in the catalog" },
+        );
+
+        assert.deepEqual(
+          artifactsCheck.output.parse(
+            await invokeHandler(handlers, "artifacts.check", {}, { paseo: {} }),
+          ),
+          { missing: [] },
+        );
+        await rm(sourcePath);
+        assert.deepEqual(
+          artifactsCheck.output.parse(
+            await invokeHandler(handlers, "artifacts.check", {}, { paseo: {} }),
+          ),
+          { missing: [`file:${sourcePath}`] },
+        );
+
+        assert.deepEqual(
+          artifactRemove.output.parse(
+            await invokeHandler(
+              handlers,
+              "artifacts.remove",
+              { key: `file:${sourcePath}` },
+              { paseo: {} },
+            ),
+          ),
+          { ok: true },
+        );
+        assert.equal(pushed.length, 3);
+        assert.deepEqual(pushed[2], { entries: [] });
+
+        controller.abort();
+        const secondPath = path.join(dir, "handler-2.md");
+        await writeFile(secondPath, "second");
+        const afterAbort = artifactSave.output.parse(
+          await invokeHandler(
+            handlers,
+            "artifacts.save",
+            { candidate: makeCandidate({ kind: "file", title: "After abort", path: secondPath }) },
+            { paseo: {} },
+          ),
+        );
+        assert.equal(afterAbort.ok, true);
+        assert.equal(pushed.length, 3);
+        if (watchCleanup instanceof Function) (watchCleanup as () => void)();
+      } finally {
+        await cleanup();
+      }
+    }
+  } finally {
+    console.error = originalError;
+    if (originalPaseoHome === undefined) delete process.env.PASEO_HOME;
+    else process.env.PASEO_HOME = originalPaseoHome;
+    await rm(dir, { recursive: true, force: true });
+  }
+
+  console.log("artifacts tests passed");
+}
+
+type RegisteredHandler = (input: never, context: never) => unknown;
+
+function invokeHandler(
+  handlers: Map<string, RegisteredHandler>,
+  name: string,
+  input: object,
+  context: object,
+) {
+  const handler = handlers.get(name);
+  if (!handler) throw new Error(`missing handler: ${name}`);
+  return handler(input as never, context as never);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
