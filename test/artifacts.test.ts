@@ -20,6 +20,7 @@ import {
   artifactGroupLabel,
   artifactKey,
   artifactLocation,
+  artifactOpenDirectory,
   artifactTitle,
   artifactWorkspaceGroup,
   groupArtifacts,
@@ -27,6 +28,8 @@ import {
 } from "../shared/artifacts";
 import {
   artifactCandidateSchema,
+  artifactEntrySchema,
+  artifactOriginSchema,
   sideboardPrefsSchema,
   type ArtifactCandidate,
   type ArtifactEntry,
@@ -54,6 +57,8 @@ const ORIGIN: ArtifactOrigin = {
   projectId: "proj_mobile",
   projectName: "acme/mobile-app",
   branch: "rico/auth-refactor",
+  workspaceDirectory: null,
+  projectRootPath: null,
 };
 
 const OTHER_ORIGIN: ArtifactOrigin = {
@@ -62,6 +67,8 @@ const OTHER_ORIGIN: ArtifactOrigin = {
   projectId: "proj_api",
   projectName: "acme/api",
   branch: "rico/billing-fix",
+  workspaceDirectory: null,
+  projectRootPath: null,
 };
 
 const NO_WORKSPACE_ORIGIN: ArtifactOrigin = {
@@ -70,6 +77,8 @@ const NO_WORKSPACE_ORIGIN: ArtifactOrigin = {
   projectId: null,
   projectName: null,
   branch: null,
+  workspaceDirectory: null,
+  projectRootPath: null,
 };
 
 function makeCandidate(overrides: Partial<ArtifactCandidate> = {}) {
@@ -205,6 +214,215 @@ async function main() {
     assert.equal(
       artifactCandidateSchema.parse(makeCandidate({ title: "  Trimmed  " })).title,
       "Trimmed",
+    );
+  }
+
+  {
+    const legacyOrigin = artifactOriginSchema.parse({
+      workspaceId: "ws_legacy",
+      workspaceName: "Legacy",
+      projectId: null,
+      projectName: null,
+      branch: null,
+    });
+    assert.deepEqual(legacyOrigin, {
+      workspaceId: "ws_legacy",
+      workspaceName: "Legacy",
+      projectId: null,
+      projectName: null,
+      branch: null,
+      workspaceDirectory: null,
+      projectRootPath: null,
+    });
+    const legacyEntry = artifactEntrySchema.parse({
+      key: "file:/tmp/legacy.md",
+      kind: "file",
+      title: "Legacy",
+      path: "/tmp/legacy.md",
+      url: null,
+      folder: "~/tmp",
+      origin: {
+        workspaceId: "ws_legacy",
+        workspaceName: "Legacy",
+        projectId: null,
+        projectName: null,
+        branch: null,
+      },
+      addedAt: T1,
+    });
+    assert.equal(legacyEntry.origin.workspaceDirectory, null);
+    assert.equal(legacyEntry.origin.projectRootPath, null);
+  }
+
+  {
+    const fileEntry = makeEntry({
+      key: "file:/home/rsc/Dev/acme/mobile-app/docs/auth/auth-plan.md",
+      kind: "file",
+      title: "Auth plan",
+      path: "/home/rsc/Dev/acme/mobile-app/docs/auth/auth-plan.md",
+    });
+
+    assert.equal(
+      artifactOpenDirectory({
+        ...fileEntry,
+        origin: {
+          ...ORIGIN,
+          workspaceDirectory: "/home/rsc/Dev/acme/mobile-app",
+          projectRootPath: "/home/rsc/Dev/acme/mobile-app/docs",
+        },
+      }),
+      "/home/rsc/Dev/acme/mobile-app",
+    );
+    assert.equal(
+      artifactOpenDirectory({
+        ...fileEntry,
+        origin: {
+          ...ORIGIN,
+          projectRootPath: "/home/rsc/Dev/acme/mobile-app/docs",
+        },
+      }),
+      "/home/rsc/Dev/acme/mobile-app/docs",
+    );
+    assert.equal(
+      artifactOpenDirectory({
+        ...fileEntry,
+        origin: {
+          ...ORIGIN,
+          workspaceDirectory: "  ",
+          projectRootPath: "/home/rsc/Dev/acme/mobile-app",
+        },
+      }),
+      "/home/rsc/Dev/acme/mobile-app",
+    );
+    assert.equal(
+      artifactOpenDirectory({
+        ...fileEntry,
+        origin: { ...ORIGIN, workspaceDirectory: "  /home/rsc/Dev/acme  " },
+      }),
+      "/home/rsc/Dev/acme",
+    );
+    assert.equal(artifactOpenDirectory(fileEntry), "/home/rsc/Dev/acme/mobile-app/docs/auth");
+    assert.equal(
+      artifactOpenDirectory(
+        makeEntry({
+          key: "image:/home/rsc/shot.png",
+          kind: "image",
+          title: "shot.png",
+          path: "/home/rsc/shot.png",
+        }),
+      ),
+      "/home/rsc",
+    );
+    assert.equal(
+      artifactOpenDirectory(
+        makeEntry({
+          key: "file:/auth-plan.md",
+          kind: "file",
+          title: "Root file",
+          path: "/auth-plan.md",
+        }),
+      ),
+      "/",
+    );
+    assert.equal(
+      artifactOpenDirectory(
+        makeEntry({ key: "file:/", kind: "file", title: "Root", path: "/" }),
+      ),
+      "/",
+    );
+    assert.equal(
+      artifactOpenDirectory(
+        makeEntry({
+          key: "file:C:\\dev\\app\\doc.md",
+          kind: "file",
+          title: "Windows",
+          path: "C:\\dev\\app\\doc.md",
+        }),
+      ),
+      "C:\\dev\\app",
+    );
+    assert.equal(
+      artifactOpenDirectory(
+        makeEntry({
+          key: "file:C:\\dev\\app",
+          kind: "file",
+          title: "Windows dir",
+          path: "C:\\dev\\app",
+        }),
+      ),
+      "C:\\dev",
+    );
+    assert.equal(
+      artifactOpenDirectory(
+        makeEntry({
+          key: "file:C:/dev/doc.md",
+          kind: "file",
+          title: "Windows slash",
+          path: "C:/dev/doc.md",
+        }),
+      ),
+      "C:/dev",
+    );
+    assert.equal(
+      artifactOpenDirectory(
+        makeEntry({
+          key: "file:C:\\doc.md",
+          kind: "file",
+          title: "Windows root file",
+          path: "C:\\doc.md",
+        }),
+      ),
+      "C:\\",
+    );
+    assert.equal(
+      artifactOpenDirectory(
+        makeEntry({ key: "file:C:\\", kind: "file", title: "Windows root", path: "C:\\" }),
+      ),
+      "C:\\",
+    );
+    assert.equal(
+      artifactOpenDirectory(
+        makeEntry({
+          key: "file:relative.md",
+          kind: "file",
+          title: "Relative",
+          path: "relative.md",
+        }),
+      ),
+      null,
+    );
+    assert.equal(
+      artifactOpenDirectory(
+        makeEntry({ key: "file:", kind: "file", title: "No path", path: null }),
+      ),
+      null,
+    );
+    assert.equal(
+      artifactOpenDirectory(
+        makeEntry({
+          key: "link:https://example.com",
+          kind: "link",
+          title: "Link",
+          path: null,
+          url: "https://example.com",
+          folder: null,
+        }),
+      ),
+      null,
+    );
+    assert.equal(
+      artifactOpenDirectory(
+        makeEntry({
+          key: "link:https://example.com",
+          kind: "link",
+          title: "Link",
+          path: null,
+          url: "https://example.com",
+          folder: null,
+          origin: { ...NO_WORKSPACE_ORIGIN, workspaceDirectory: "/home/rsc/Dev/acme" },
+        }),
+      ),
+      "/home/rsc/Dev/acme",
     );
   }
 
@@ -444,7 +662,12 @@ async function main() {
 
       const reloadEvents: ArtifactEntry[][] = [];
       const offReload = reloaded.subscribe((entries) => reloadEvents.push(entries));
-      const updatedOrigin: ArtifactOrigin = { ...ORIGIN, branch: "rico/other-branch" };
+      const updatedOrigin: ArtifactOrigin = {
+        ...ORIGIN,
+        branch: "rico/other-branch",
+        workspaceDirectory: "/home/rsc/Dev/acme/mobile-app",
+        projectRootPath: "/home/rsc/Dev/acme/mobile-app",
+      };
       assert.deepEqual(
         await reloaded.save(
           makeCandidate({
@@ -476,6 +699,14 @@ async function main() {
       assert.deepEqual(
         afterConcurrent.map((entry) => entry.key),
         [`file:${file}`, `pr:${prUrl}`, `link:${linkUrl}`],
+      );
+      assert.equal(
+        afterConcurrent[0].origin.workspaceDirectory,
+        "/home/rsc/Dev/acme/mobile-app",
+      );
+      assert.equal(
+        afterConcurrent[0].origin.projectRootPath,
+        "/home/rsc/Dev/acme/mobile-app",
       );
       const prEntry = afterConcurrent.find((entry) => entry.kind === "pullRequest");
       assert.ok(prEntry);
@@ -560,6 +791,45 @@ async function main() {
       const recovered = JSON.parse(await readFile(corruptPath, "utf8"));
       assert.equal(recovered.entries.length, 1);
       assert.equal(await readFile(backup, "utf8"), corruptContent);
+    }
+
+    {
+      const legacyPath = path.join(dir, "legacy", "artifacts.json");
+      await mkdir(path.dirname(legacyPath), { recursive: true });
+      await writeFile(
+        legacyPath,
+        JSON.stringify({
+          version: 1,
+          entries: [
+            {
+              key: "file:/tmp/legacy.md",
+              kind: "file",
+              title: "Legacy",
+              path: "/tmp/legacy.md",
+              url: null,
+              folder: "~/tmp",
+              origin: {
+                workspaceId: "ws_legacy",
+                workspaceName: "Legacy",
+                projectId: null,
+                projectName: null,
+                branch: null,
+              },
+              addedAt: T1,
+            },
+          ],
+        }),
+      );
+      const legacyStore = new ArtifactsStore({ filePath: legacyPath });
+      assert.deepEqual(legacyStore.snapshot()[0]?.origin, {
+        workspaceId: "ws_legacy",
+        workspaceName: "Legacy",
+        projectId: null,
+        projectName: null,
+        branch: null,
+        workspaceDirectory: null,
+        projectRootPath: null,
+      });
     }
 
     {
