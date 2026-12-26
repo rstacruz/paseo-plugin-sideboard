@@ -29,9 +29,11 @@ export type ArtifactTarget =
     }
   | { kind: "ticket"; entry: Pick<TicketEntry, "url" | "title" | "identifier"> };
 
+export const ARTIFACT_BOOKMARK_COLOR = "#4C8DFF";
+
 export type ArtifactMenuAction =
-  | { kind: "save"; label: "Save to Artifacts"; icon: "PackagePlus"; key: string }
-  | { kind: "remove"; label: "Remove from Artifacts"; icon: "PackageMinus"; key: string };
+  | { kind: "save"; label: "Bookmark artifact"; icon: "Bookmark"; key: string }
+  | { kind: "remove"; label: "Remove bookmark"; icon: "BookmarkMinus"; key: string };
 
 const NO_ORIGIN: ArtifactOrigin = {
   workspaceId: null,
@@ -123,7 +125,7 @@ export function artifactMenuAction(
 ): ArtifactMenuAction {
   const key = artifactKeyForTarget(target);
   if (savedKeys.has(key)) {
-    return { kind: "remove", label: "Remove from Artifacts", icon: "PackageMinus", key };
+    return { kind: "remove", label: "Remove bookmark", icon: "BookmarkMinus", key };
   }
-  return { kind: "save", label: "Save to Artifacts", icon: "PackagePlus", key };
+  return { kind: "save", label: "Bookmark artifact", icon: "Bookmark", key };
 }

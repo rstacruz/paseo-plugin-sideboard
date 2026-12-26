@@ -162,15 +162,15 @@ function main() {
   const unsaved = artifactMenuAction(fileTarget, new Set());
   assert.deepEqual(unsaved, {
     kind: "save",
-    label: "Save to Artifacts",
-    icon: "PackagePlus",
+    label: "Bookmark artifact",
+    icon: "Bookmark",
     key: "file:/repo/plan.md",
   });
   const saved = artifactMenuAction(fileTarget, new Set(["file:/repo/plan.md"]));
   assert.deepEqual(saved, {
     kind: "remove",
-    label: "Remove from Artifacts",
-    icon: "PackageMinus",
+    label: "Remove bookmark",
+    icon: "BookmarkMinus",
     key: "file:/repo/plan.md",
   });
 }

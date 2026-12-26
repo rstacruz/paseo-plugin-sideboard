@@ -116,11 +116,10 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
     headerRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
     title: {
       color: colors.foreground,
-      fontSize: compact ? 20 : 24,
-      lineHeight: compact ? 26 : 30,
+      fontSize: 24,
+      lineHeight: 30,
       fontWeight: "700",
     },
-    count: { color: colors.foregroundMuted, fontSize: 12, lineHeight: 16 },
     searchWrap: {
       flexDirection: "row",
       alignItems: "center",
@@ -773,7 +772,7 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
     />
   ) : (
     <View style={styles.detailPlaceholder}>
-      <Icon name="Package" size={22} color={theme.colors.foregroundMuted} />
+      <Icon name="Bookmark" size={22} color={theme.colors.foregroundMuted} />
       <Text style={styles.emptyText}>Select an artifact to see its details.</Text>
     </View>
   );
@@ -790,12 +789,11 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
       }}
     >
       <View style={styles.header}>
-        <View style={styles.headerRow}>
-          <Text style={styles.title}>Artifacts</Text>
-          <Text style={styles.count}>
-            {entries.length} {entries.length === 1 ? "artifact" : "artifacts"}
-          </Text>
-        </View>
+        {compact ? null : (
+          <View style={styles.headerRow}>
+            <Text style={styles.title}>Artifacts</Text>
+          </View>
+        )}
         <View style={styles.searchWrap}>
           <Icon name="Search" size={14} color={theme.colors.foregroundMuted} />
           <TextInput
@@ -1074,7 +1072,7 @@ function ArtifactList({
     return (
       <View style={styles.emptyState}>
         <Icon
-          name={hasQuery ? "Search" : "Package"}
+          name={hasQuery ? "Search" : "Bookmark"}
           size={24}
           color={theme.colors.foregroundMuted}
         />

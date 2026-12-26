@@ -90,7 +90,7 @@ export default function contribute(client: PluginClientContext) {
   const cleanupArtifactsCommand = client.addCommandCenterItem({
     id: "artifacts-open",
     title: "Artifacts: Open artifacts",
-    icon: "Package",
+    icon: "Bookmark",
     keywords: [
       "artifacts",
       "saved",
