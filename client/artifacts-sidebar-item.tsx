@@ -17,7 +17,7 @@ export function ArtifactsSidebarItem({ theme, currentScreen, openScreen }: Plugi
 
   return (
     <SidebarRow
-      icon="Package"
+      icon="Bookmark"
       label="Artifacts"
       active={active}
       onPress={() => openScreen({ screenId: "artifacts" })}
