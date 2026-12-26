@@ -1186,18 +1186,23 @@ function ArtifactCard({
   const workspaceText = entry.origin.workspaceName?.trim() || "";
   const projectText = entry.origin.projectName?.trim() || workspaceText;
   let metaText = projectText;
+  let metaIcon: "folder" | "briefcase" | null = projectText ? "briefcase" : null;
   let secondaryText = "";
   if (fileKind) {
     if (group === "folder") {
       metaText = workspaceText;
+      metaIcon = workspaceText ? "briefcase" : null;
     } else {
       metaText = entry.folder ?? "";
+      metaIcon = metaText ? "folder" : null;
       if (group === "date") secondaryText = workspaceText;
     }
   } else if (!projectText) {
     metaText = artifactSourceLabel(entry);
+    metaIcon = null;
   }
-  const showFolderIcon = fileKind && group !== "folder";
+  const showFolderIcon = metaIcon === "folder";
+  const showBriefcaseIcon = metaIcon === "briefcase";
   const lit = hovered || menuOpen;
   return (
     <View
@@ -1241,15 +1246,21 @@ function ArtifactCard({
                 {showFolderIcon ? (
                   <Icon name="Folder" size={12} color={theme.colors.foregroundMuted} />
                 ) : null}
+                {showBriefcaseIcon ? (
+                  <Icon name="Briefcase" size={12} color={theme.colors.foregroundMuted} />
+                ) : null}
                 <Text numberOfLines={1} style={styles.cardMetaText}>
                   {metaText}
                 </Text>
               </View>
             ) : null}
             {secondaryText ? (
-              <Text numberOfLines={1} style={styles.cardMetaText}>
-                {secondaryText}
-              </Text>
+              <View style={styles.cardMetaLocation}>
+                <Icon name="Briefcase" size={12} color={theme.colors.foregroundMuted} />
+                <Text numberOfLines={1} style={styles.cardMetaText}>
+                  {secondaryText}
+                </Text>
+              </View>
             ) : null}
           </View>
           {dateLabel ? <Text style={styles.cardTime}>{dateLabel}</Text> : null}
