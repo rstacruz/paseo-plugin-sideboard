@@ -337,13 +337,18 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
     },
     cardMeta: {
       flexDirection: "row",
-      alignItems: "center",
+      alignItems: "flex-start",
       justifyContent: "space-between",
       gap: 8,
       marginTop: 4,
       paddingTop: 8,
       borderTopWidth: 1,
       borderTopColor: colors.border,
+    },
+    cardMetaLines: {
+      flex: 1,
+      minWidth: 0,
+      gap: 2,
     },
     cardMetaLocation: {
       flexDirection: "row",
@@ -1162,6 +1167,7 @@ function ArtifactShelves({
                     <ArtifactCard
                       key={entry.key}
                       entry={entry}
+                      group={group}
                       missing={missing.has(entry.key)}
                       expanded={expanded}
                       width={expanded ? expandedWidth : cardWidth}
@@ -1192,6 +1198,7 @@ function ArtifactShelves({
 
 function ArtifactCard({
   entry,
+  group,
   missing,
   expanded,
   width,
@@ -1208,6 +1215,7 @@ function ArtifactCard({
   onRemove,
 }: {
   entry: ArtifactEntry;
+  group: ArtifactGroup;
   missing: boolean;
   expanded: boolean;
   width: number;
@@ -1227,11 +1235,21 @@ function ArtifactCard({
   const menuButtonRef = useRef<View | null>(null);
   const fileKind = isFileArtifactKind(entry.kind);
   const dateLabel = formatRelativeTime(entry.addedAt, now);
-  const metaText = fileKind
-    ? entry.folder ?? ""
-    : entry.origin.projectName?.trim() ||
-      entry.origin.workspaceName?.trim() ||
-      artifactSourceLabel(entry);
+  const workspaceText = entry.origin.workspaceName?.trim() || "";
+  const projectText = entry.origin.projectName?.trim() || workspaceText;
+  let metaText = projectText;
+  let secondaryText = "";
+  if (fileKind) {
+    if (group === "folder") {
+      metaText = workspaceText;
+    } else {
+      metaText = entry.folder ?? "";
+      if (group === "date") secondaryText = workspaceText;
+    }
+  } else if (!projectText) {
+    metaText = artifactSourceLabel(entry);
+  }
+  const showFolderIcon = fileKind && group !== "folder";
   const lit = hovered || menuOpen;
   return (
     <View
@@ -1271,18 +1289,23 @@ function ArtifactCard({
             {entry.title}
           </Text>
           <View style={styles.cardMeta}>
-            {metaText ? (
-              <View style={styles.cardMetaLocation}>
-                {fileKind ? (
-                  <Icon name="Folder" size={12} color={theme.colors.foregroundMuted} />
-                ) : null}
+            <View style={styles.cardMetaLines}>
+              {metaText ? (
+                <View style={styles.cardMetaLocation}>
+                  {showFolderIcon ? (
+                    <Icon name="Folder" size={12} color={theme.colors.foregroundMuted} />
+                  ) : null}
+                  <Text numberOfLines={1} style={styles.cardMetaText}>
+                    {metaText}
+                  </Text>
+                </View>
+              ) : null}
+              {secondaryText ? (
                 <Text numberOfLines={1} style={styles.cardMetaText}>
-                  {metaText}
+                  {secondaryText}
                 </Text>
-              </View>
-            ) : (
-              <View style={{ flex: 1 }} />
-            )}
+              ) : null}
+            </View>
             {dateLabel ? <Text style={styles.cardTime}>{dateLabel}</Text> : null}
           </View>
         </View>
