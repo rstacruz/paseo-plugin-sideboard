@@ -304,6 +304,32 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       textTransform: "uppercase",
       letterSpacing: 0.4,
     },
+    sectionHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    previewOpenButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      borderRadius: 6,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface1,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+    },
+    previewOpenButtonPressed: { backgroundColor: colors.surface2, borderColor: colors.accent },
+    previewOpenButtonText: {
+      color: colors.foreground,
+      fontSize: 11,
+      lineHeight: 15,
+      fontWeight: "500",
+    },
+    previewBodyPressable: { borderRadius: 8 },
+    previewBodyPressed: { opacity: 0.8 },
     previewBox: {
       borderWidth: 1,
       borderColor: colors.border,
@@ -1141,39 +1167,16 @@ function ArtifactDetailPane({
       ) : null}
 
       {fileKind ? (
-        <View style={{ gap: 6 }}>
-          <Text style={styles.sectionLabel}>Preview</Text>
-          {missing ? (
-            <Text style={styles.previewNote}>Preview unavailable — the file is missing.</Text>
-          ) : preview.status === "loading" || preview.status === "idle" ? (
-            <Text style={styles.previewNote}>Loading preview…</Text>
-          ) : preview.status === "placeholder" ? (
-            <View style={styles.previewPlaceholder}>
-              <Icon name="Image" size={22} color={theme.colors.foregroundMuted} />
-              <Text style={styles.previewNote}>SVG preview is not shown</Text>
-            </View>
-          ) : preview.status === "error" ? (
-            <Text style={styles.previewNote}>{preview.error}</Text>
-          ) : preview.status === "ready" ? (
-            preview.result.kind === "image" ? (
-              <Image
-                source={{ uri: preview.result.dataUrl }}
-                style={styles.previewImage as ImageStyle}
-                resizeMode="contain"
-                accessibilityLabel={`Preview of ${entry.title}`}
-              />
-            ) : (
-              <View style={{ gap: 6 }}>
-                <View style={styles.previewBox}>
-                  <Text style={styles.previewText}>{preview.result.text}</Text>
-                </View>
-                {preview.result.truncated ? (
-                  <Text style={styles.previewNote}>Showing the first 64 KiB.</Text>
-                ) : null}
-              </View>
-            )
-          ) : null}
-        </View>
+        <FilePreviewSection
+          entry={entry}
+          missing={missing}
+          preview={preview}
+          path={path}
+          workspaceId={workspaceId}
+          navigation={navigation}
+          theme={theme}
+          styles={styles}
+        />
       ) : null}
 
       <View style={{ gap: 8 }}>
@@ -1224,16 +1227,6 @@ function ArtifactDetailPane({
             <Text style={styles.buttonText}>Open in default browser</Text>
           </Pressable>
         ) : null}
-        {fileKind && path !== null && workspaceId !== null ? (
-          <OpenInPaseoGate
-            workspaceId={workspaceId}
-            path={path}
-            disabled={missing}
-            navigation={navigation}
-            theme={theme}
-            styles={styles}
-          />
-        ) : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Remove from Artifacts"
@@ -1271,28 +1264,42 @@ function MetadataRow({
   );
 }
 
-function OpenInPaseoGate({
-  workspaceId,
+function FilePreviewSection({
+  entry,
+  missing,
+  preview,
   path,
-  disabled,
+  workspaceId,
   navigation,
   theme,
   styles,
 }: {
-  workspaceId: string;
-  path: string;
-  disabled: boolean;
+  entry: ArtifactEntry;
+  missing: boolean;
+  preview: PreviewState;
+  path: string | null;
+  workspaceId: string | null;
   navigation?: PluginScreenProps["navigation"];
   theme: PluginTheme;
   styles: Record<string, TextStyle>;
 }) {
-  const workspace = useWorkspace(workspaceId);
-  if (workspace === null || navigation === undefined) return null;
+  if (workspaceId === null || path === null || missing || navigation === undefined) {
+    return (
+      <FilePreviewStatic
+        entry={entry}
+        missing={missing}
+        preview={preview}
+        theme={theme}
+        styles={styles}
+      />
+    );
+  }
   return (
-    <OpenInPaseoButton
-      workspaceId={workspaceId}
+    <FilePreviewInteractive
+      entry={entry}
+      preview={preview}
       path={path}
-      disabled={disabled}
+      workspaceId={workspaceId}
       navigation={navigation}
       theme={theme}
       styles={styles}
@@ -1300,48 +1307,154 @@ function OpenInPaseoGate({
   );
 }
 
-function OpenInPaseoButton({
-  workspaceId,
+function FilePreviewStatic({
+  entry,
+  missing,
+  preview,
+  theme,
+  styles,
+}: {
+  entry: ArtifactEntry;
+  missing: boolean;
+  preview: PreviewState;
+  theme: PluginTheme;
+  styles: Record<string, TextStyle>;
+}) {
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={styles.sectionLabel}>Preview</Text>
+      <PreviewBody entry={entry} missing={missing} preview={preview} theme={theme} styles={styles} />
+    </View>
+  );
+}
+
+function FilePreviewInteractive({
+  entry,
+  preview,
   path,
-  disabled,
+  workspaceId,
   navigation,
   theme,
   styles,
 }: {
-  workspaceId: string;
+  entry: ArtifactEntry;
+  preview: PreviewState;
   path: string;
-  disabled: boolean;
-  navigation?: PluginScreenProps["navigation"];
+  workspaceId: string;
+  navigation: NonNullable<PluginScreenProps["navigation"]>;
   theme: PluginTheme;
   styles: Record<string, TextStyle>;
 }) {
+  const workspace = useWorkspace(workspaceId);
   const workspaceLayout = useWorkspaceLayout(workspaceId);
   const [error, setError] = useState<string | null>(null);
-  const onPress = () => {
-    if (disabled) return;
+
+  if (workspace === null) {
+    return (
+      <FilePreviewStatic
+        entry={entry}
+        missing={false}
+        preview={preview}
+        theme={theme}
+        styles={styles}
+      />
+    );
+  }
+
+  const openInPaseo = () => {
     try {
       workspaceLayout.open({ panelId: "paseo/file", params: { path } });
-      navigation?.openWorkspace({ workspaceId });
+      navigation.openWorkspace({ workspaceId });
       setError(null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     }
   };
+
   return (
-    <View style={{ gap: 4 }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Open in Paseo"
-        accessibilityState={{ disabled }}
-        disabled={disabled}
-        onPress={onPress}
-        style={[styles.button, disabled && styles.disabledButton]}
-      >
-        <Icon name="FolderOpen" size={14} color={theme.colors.foreground} />
-        <Text style={styles.buttonText}>Open in Paseo</Text>
-      </Pressable>
+    <View style={{ gap: 6 }}>
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionLabel}>Preview</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open in Paseo"
+          onPress={openInPaseo}
+          style={({ pressed }) => [
+            styles.previewOpenButton,
+            pressed && styles.previewOpenButtonPressed,
+          ]}
+        >
+          <Icon name="FolderOpen" size={13} color={theme.colors.foreground} />
+          <Text style={styles.previewOpenButtonText}>Open in Paseo</Text>
+        </Pressable>
+      </View>
       {error !== null ? (
         <Text style={styles.previewNote}>Couldn't open in Paseo: {error}</Text>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${entry.title} in Paseo`}
+        accessibilityHint="Opens this file in the Paseo file panel"
+        onPress={openInPaseo}
+        style={({ pressed }) => [
+          styles.previewBodyPressable,
+          pressed && styles.previewBodyPressed,
+        ]}
+      >
+        <PreviewBody entry={entry} missing={false} preview={preview} theme={theme} styles={styles} />
+      </Pressable>
+    </View>
+  );
+}
+
+function PreviewBody({
+  entry,
+  missing,
+  preview,
+  theme,
+  styles,
+}: {
+  entry: ArtifactEntry;
+  missing: boolean;
+  preview: PreviewState;
+  theme: PluginTheme;
+  styles: Record<string, TextStyle>;
+}) {
+  if (missing) {
+    return <Text style={styles.previewNote}>Preview unavailable — the file is missing.</Text>;
+  }
+  if (preview.status === "loading" || preview.status === "idle") {
+    return <Text style={styles.previewNote}>Loading preview…</Text>;
+  }
+  if (preview.status === "placeholder") {
+    return (
+      <View style={styles.previewPlaceholder}>
+        <Icon name="Image" size={22} color={theme.colors.foregroundMuted} />
+        <Text style={styles.previewNote}>SVG preview is not shown</Text>
+      </View>
+    );
+  }
+  if (preview.status === "error") {
+    return <Text style={styles.previewNote}>{preview.error}</Text>;
+  }
+  if (preview.status !== "ready") return null;
+  if (preview.result.kind === "image") {
+    return (
+      <Image
+        source={{ uri: preview.result.dataUrl }}
+        style={styles.previewImage as ImageStyle}
+        resizeMode="contain"
+        accessibilityLabel={`Preview of ${entry.title}`}
+      />
+    );
+  }
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={styles.previewBox}>
+        <Text style={styles.previewText}>{preview.result.text}</Text>
+      </View>
+      {preview.result.truncated ? (
+        <Text style={styles.previewNote}>Showing the first 64 KiB.</Text>
       ) : null}
     </View>
   );
