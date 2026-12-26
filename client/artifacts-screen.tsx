@@ -52,10 +52,7 @@ const ROW_MENU_PADDING = 4;
 const ROW_MENU_DIVIDER_HEIGHT = 9;
 const CARD_GAP = 12;
 const CARD_PADDING = 12;
-const CARD_ICON_SIZE = 44;
-const CARD_ICON_SIZE_COMPACT = 32;
-const CARD_ICON_GLYPH_SIZE = 20;
-const CARD_ICON_GLYPH_SIZE_COMPACT = 16;
+const CARD_ICON_SIZE = 18;
 const CARD_MENU_SIZE = 28;
 const CARD_MENU_ICON_SIZE = 15;
 const WEB_TITLE_BALANCE =
@@ -284,32 +281,20 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
     },
     cardHovered: { backgroundColor: colors.surface2 },
     cardMain: {
+      flexDirection: "column",
+    },
+    cardTopRow: {
       flexDirection: "row",
-      alignItems: "flex-start",
-      gap: CARD_PADDING,
-    },
-    cardIcon: {
-      width: compact ? CARD_ICON_SIZE_COMPACT : CARD_ICON_SIZE,
-      height: compact ? CARD_ICON_SIZE_COMPACT : CARD_ICON_SIZE,
-      borderRadius: compact ? 10 : 12,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.surface2,
       alignItems: "center",
-      justifyContent: "center",
-      flexShrink: 0,
+      justifyContent: "space-between",
+      minHeight: 20,
     },
-    cardIconMissing: {
-      borderColor: colors.statusWarning,
-      backgroundColor: colors.surface1,
-    },
-    cardBody: { flex: 1, minWidth: 0, gap: 4 },
     cardEyebrowRow: {
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
       minWidth: 0,
-      paddingRight: 32,
+      marginTop: 8,
     },
     cardEyebrow: {
       color: colors.foregroundMuted,
@@ -337,13 +322,14 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       fontSize: 13.5,
       lineHeight: 18,
       fontWeight: "600",
+      marginTop: 4,
     },
     cardMeta: {
       flexDirection: "row",
       alignItems: "flex-start",
       justifyContent: "space-between",
       gap: 8,
-      marginTop: 4,
+      marginTop: 12,
       paddingTop: 8,
       borderTopWidth: 1,
       borderTopColor: colors.border,
@@ -866,7 +852,6 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
       </View>
       <ScrollView style={styles.body} contentContainerStyle={styles.listContent}>
         <ArtifactShelves
-          compact={compact}
           theme={theme}
           styles={styles}
           sections={sections}
@@ -1058,7 +1043,6 @@ function shelfGroupParts(section: ArtifactGroupSection) {
 }
 
 function ArtifactShelves({
-  compact,
   theme,
   styles,
   sections,
@@ -1082,7 +1066,6 @@ function ArtifactShelves({
   onOpenUrl,
   onRemove,
 }: {
-  compact: boolean;
   theme: PluginTheme;
   styles: Record<string, TextStyle>;
   sections: ArtifactGroupSection[];
@@ -1174,7 +1157,6 @@ function ArtifactShelves({
                       key={entry.key}
                       entry={entry}
                       group={group}
-                      compact={compact}
                       missing={missing.has(entry.key)}
                       expanded={expanded}
                       width={expanded ? expandedWidth : cardWidth}
@@ -1206,7 +1188,6 @@ function ArtifactShelves({
 function ArtifactCard({
   entry,
   group,
-  compact,
   missing,
   expanded,
   width,
@@ -1224,7 +1205,6 @@ function ArtifactCard({
 }: {
   entry: ArtifactEntry;
   group: ArtifactGroup;
-  compact: boolean;
   missing: boolean;
   expanded: boolean;
   width: number;
@@ -1272,51 +1252,49 @@ function ArtifactCard({
         onPress={onToggleExpand}
         style={({ pressed }) => [styles.cardMain, pressed && { opacity: 0.7 }]}
       >
-        <View style={[styles.cardIcon, missing && styles.cardIconMissing]}>
+        <View style={styles.cardTopRow}>
           <Icon
             name={missing ? "AlertTriangle" : KIND_ICONS[entry.kind]}
-            size={compact ? CARD_ICON_GLYPH_SIZE_COMPACT : CARD_ICON_GLYPH_SIZE}
+            size={CARD_ICON_SIZE}
             color={missing ? theme.colors.statusWarning : theme.colors.foregroundMuted}
           />
         </View>
-        <View style={styles.cardBody}>
-          <View style={styles.cardEyebrowRow}>
-            <Text numberOfLines={1} style={styles.cardEyebrow}>
-              {artifactSourceLabel(entry)}
-            </Text>
-            {missing ? (
-              <View style={styles.missingChip}>
-                <Text style={styles.missingChipText}>Missing</Text>
+        <View style={styles.cardEyebrowRow}>
+          <Text numberOfLines={1} style={styles.cardEyebrow}>
+            {artifactSourceLabel(entry)}
+          </Text>
+          {missing ? (
+            <View style={styles.missingChip}>
+              <Text style={styles.missingChipText}>Missing</Text>
+            </View>
+          ) : null}
+        </View>
+        <Text
+          numberOfLines={2}
+          style={[styles.cardTitle, WEB_TITLE_BALANCE]}
+          textBreakStrategy="balanced"
+        >
+          {entry.title}
+        </Text>
+        <View style={styles.cardMeta}>
+          <View style={styles.cardMetaLines}>
+            {metaText ? (
+              <View style={styles.cardMetaLocation}>
+                {showFolderIcon ? (
+                  <Icon name="Folder" size={12} color={theme.colors.foregroundMuted} />
+                ) : null}
+                <Text numberOfLines={1} style={styles.cardMetaText}>
+                  {metaText}
+                </Text>
               </View>
             ) : null}
+            {secondaryText ? (
+              <Text numberOfLines={1} style={styles.cardMetaText}>
+                {secondaryText}
+              </Text>
+            ) : null}
           </View>
-          <Text
-            numberOfLines={2}
-            style={[styles.cardTitle, WEB_TITLE_BALANCE]}
-            textBreakStrategy="balanced"
-          >
-            {entry.title}
-          </Text>
-          <View style={styles.cardMeta}>
-            <View style={styles.cardMetaLines}>
-              {metaText ? (
-                <View style={styles.cardMetaLocation}>
-                  {showFolderIcon ? (
-                    <Icon name="Folder" size={12} color={theme.colors.foregroundMuted} />
-                  ) : null}
-                  <Text numberOfLines={1} style={styles.cardMetaText}>
-                    {metaText}
-                  </Text>
-                </View>
-              ) : null}
-              {secondaryText ? (
-                <Text numberOfLines={1} style={styles.cardMetaText}>
-                  {secondaryText}
-                </Text>
-              ) : null}
-            </View>
-            {dateLabel ? <Text style={styles.cardTime}>{dateLabel}</Text> : null}
-          </View>
+          {dateLabel ? <Text style={styles.cardTime}>{dateLabel}</Text> : null}
         </View>
       </Pressable>
       <Pressable
