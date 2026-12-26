@@ -355,9 +355,13 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   const [now, setNow] = useState(() => Date.now());
   const [group, setGroup] = useState<ArtifactGroup>("date");
   const [sort, setSort] = useState<ArtifactSort>("newest");
-  const hydratedRef = useRef(false);
+  const [hydrated, setHydrated] = useState(false);
   const touchedRef = useRef(false);
-  const attemptedRef = useRef<{ group: ArtifactGroup; sort: ArtifactSort } | null>(null);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const pendingViewRef = useRef<{ group: ArtifactGroup; sort: ArtifactSort } | null>(null);
+  const savingViewRef = useRef(false);
+  const failedViewRef = useRef<{ group: ArtifactGroup; sort: ArtifactSort } | null>(null);
 
   const subscription = useSubscription(artifactsWatch, WATCH_INPUT, (event) => {
     setEntries(event.entries);
@@ -383,34 +387,56 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
 
   const settingsStatus = settings.status;
   const settingsValues = settings.status === "ready" ? settings.values : null;
-  const settingsRevision = settings.status === "ready" ? settings.revision : null;
-  const saveSettings = settings.save;
-  const reloadSettings = settings.reload;
 
-  useEffect(() => {
-    if (settingsStatus !== "ready" || settingsValues === null || hydratedRef.current) return;
-    hydratedRef.current = true;
-    if (touchedRef.current) return;
-    setGroup(settingsValues.artifactsGroup);
-    setSort(settingsValues.artifactsSort);
-  }, [settingsStatus, settingsValues]);
-
-  useEffect(() => {
-    if (settingsStatus !== "ready" || settingsValues === null || settingsRevision === null) return;
-    if (!hydratedRef.current) return;
-    if (settingsValues.artifactsGroup === group && settingsValues.artifactsSort === sort) {
-      attemptedRef.current = null;
+  const flushViewSave = useCallback(() => {
+    if (savingViewRef.current) return;
+    const current = settingsRef.current;
+    if (current.status !== "ready") return;
+    const pending = pendingViewRef.current;
+    if (pending === null) return;
+    if (
+      current.values.artifactsGroup === pending.group &&
+      current.values.artifactsSort === pending.sort
+    ) {
+      pendingViewRef.current = null;
       return;
     }
-    if (attemptedRef.current?.group === group && attemptedRef.current?.sort === sort) return;
-    attemptedRef.current = { group, sort };
-    void saveSettings(
-      { ...settingsValues, artifactsGroup: group, artifactsSort: sort },
-      settingsRevision,
-    ).then((saved) => {
-      if (!saved) void reloadSettings();
-    });
-  }, [group, sort, settingsStatus, settingsValues, settingsRevision, saveSettings, reloadSettings]);
+    pendingViewRef.current = null;
+    savingViewRef.current = true;
+    void current
+      .save(
+        { ...current.values, artifactsGroup: pending.group, artifactsSort: pending.sort },
+        current.revision,
+      )
+      .then((saved) => {
+        savingViewRef.current = false;
+        if (!saved) {
+          failedViewRef.current = pending;
+          void current.reload();
+        }
+      });
+  }, []);
+
+  useEffect(() => {
+    if (settingsStatus !== "ready" || settingsValues === null || hydrated) return;
+    if (!touchedRef.current) {
+      setGroup(settingsValues.artifactsGroup);
+      setSort(settingsValues.artifactsSort);
+    }
+    setHydrated(true);
+  }, [settingsStatus, settingsValues, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated || settingsStatus !== "ready" || settingsValues === null) return;
+    if (settingsValues.artifactsGroup === group && settingsValues.artifactsSort === sort) {
+      pendingViewRef.current = null;
+      failedViewRef.current = null;
+      return;
+    }
+    if (failedViewRef.current?.group === group && failedViewRef.current?.sort === sort) return;
+    pendingViewRef.current = { group, sort };
+    flushViewSave();
+  }, [hydrated, group, sort, settingsStatus, settingsValues, flushViewSave]);
 
   useEffect(() => {
     if (selectedKey === null || entries === null) return;
@@ -432,11 +458,13 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
 
   const changeGroup = (next: ArtifactGroup) => {
     touchedRef.current = true;
+    failedViewRef.current = null;
     setGroup(next);
   };
 
   const changeSort = (next: ArtifactSort) => {
     touchedRef.current = true;
+    failedViewRef.current = null;
     setSort(next);
   };
 
@@ -919,7 +947,7 @@ function ArtifactDetailPane({
           <Text style={styles.sectionLabel}>Preview</Text>
           {missing ? (
             <Text style={styles.previewNote}>Preview unavailable — the file is missing.</Text>
-          ) : preview.status === "loading" ? (
+          ) : preview.status === "loading" || preview.status === "idle" ? (
             <Text style={styles.previewNote}>Loading preview…</Text>
           ) : preview.status === "placeholder" ? (
             <View style={styles.previewPlaceholder}>
