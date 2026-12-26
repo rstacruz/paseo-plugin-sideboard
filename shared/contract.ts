@@ -95,6 +95,8 @@ export const artifactOriginSchema = z.object({
   projectId: z.string().nullable(),
   projectName: z.string().nullable(),
   branch: z.string().nullable(),
+  workspaceDirectory: z.string().nullable().default(null),
+  projectRootPath: z.string().nullable().default(null),
 });
 export type ArtifactOrigin = z.output<typeof artifactOriginSchema>;
 

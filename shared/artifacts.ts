@@ -63,6 +63,36 @@ export function artifactTitle(preferred: string | null | undefined, fallback: st
   return value ? value : fallback.trim();
 }
 
+function parentDirectory(filePath: string) {
+  const value = filePath.trim();
+  if (!value) return null;
+  const drive = /^([A-Za-z]:[\\/])(.*)$/.exec(value);
+  if (drive) {
+    const root = drive[1] ?? "";
+    const rest = (drive[2] ?? "").replace(/[\\/]+$/, "");
+    if (!rest) return root;
+    const index = Math.max(rest.lastIndexOf("/"), rest.lastIndexOf("\\"));
+    if (index < 0) return root;
+    const parent = rest.slice(0, index).replace(/[\\/]+$/, "");
+    return parent ? `${root}${parent}` : root;
+  }
+  const index = Math.max(value.lastIndexOf("/"), value.lastIndexOf("\\"));
+  if (index < 0) return null;
+  if (index === 0) return value.slice(0, 1);
+  const parent = value.slice(0, index).replace(/[\\/]+$/, "");
+  return parent || value.slice(0, 1);
+}
+
+/** Directory to open for an artifact: workspace, project root, then path parent */
+export function artifactOpenDirectory(entry: ArtifactEntry) {
+  const workspaceDirectory = entry.origin.workspaceDirectory;
+  if (workspaceDirectory && workspaceDirectory.trim()) return workspaceDirectory;
+  const projectRootPath = entry.origin.projectRootPath;
+  if (projectRootPath && projectRootPath.trim()) return projectRootPath;
+  if (!isFileArtifactKind(entry.kind) || !entry.path) return null;
+  return parentDirectory(entry.path);
+}
+
 function isHttpUrl(value: string) {
   try {
     const parsed = new URL(value);
