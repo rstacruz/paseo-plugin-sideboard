@@ -53,6 +53,9 @@ const ROW_MENU_DIVIDER_HEIGHT = 9;
 const CARD_GAP = 12;
 const CARD_PADDING = 12;
 const CARD_ICON_SIZE = 44;
+const CARD_ICON_SIZE_COMPACT = 32;
+const CARD_ICON_GLYPH_SIZE = 20;
+const CARD_ICON_GLYPH_SIZE_COMPACT = 16;
 const CARD_MENU_SIZE = 28;
 const CARD_MENU_ICON_SIZE = 15;
 const WEB_TITLE_BALANCE =
@@ -286,9 +289,9 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       gap: CARD_PADDING,
     },
     cardIcon: {
-      width: CARD_ICON_SIZE,
-      height: CARD_ICON_SIZE,
-      borderRadius: 12,
+      width: compact ? CARD_ICON_SIZE_COMPACT : CARD_ICON_SIZE,
+      height: compact ? CARD_ICON_SIZE_COMPACT : CARD_ICON_SIZE,
+      borderRadius: compact ? 10 : 12,
       borderWidth: 1,
       borderColor: colors.border,
       backgroundColor: colors.surface2,
@@ -863,6 +866,7 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
       </View>
       <ScrollView style={styles.body} contentContainerStyle={styles.listContent}>
         <ArtifactShelves
+          compact={compact}
           theme={theme}
           styles={styles}
           sections={sections}
@@ -1054,6 +1058,7 @@ function shelfGroupParts(section: ArtifactGroupSection) {
 }
 
 function ArtifactShelves({
+  compact,
   theme,
   styles,
   sections,
@@ -1077,6 +1082,7 @@ function ArtifactShelves({
   onOpenUrl,
   onRemove,
 }: {
+  compact: boolean;
   theme: PluginTheme;
   styles: Record<string, TextStyle>;
   sections: ArtifactGroupSection[];
@@ -1168,6 +1174,7 @@ function ArtifactShelves({
                       key={entry.key}
                       entry={entry}
                       group={group}
+                      compact={compact}
                       missing={missing.has(entry.key)}
                       expanded={expanded}
                       width={expanded ? expandedWidth : cardWidth}
@@ -1199,6 +1206,7 @@ function ArtifactShelves({
 function ArtifactCard({
   entry,
   group,
+  compact,
   missing,
   expanded,
   width,
@@ -1216,6 +1224,7 @@ function ArtifactCard({
 }: {
   entry: ArtifactEntry;
   group: ArtifactGroup;
+  compact: boolean;
   missing: boolean;
   expanded: boolean;
   width: number;
@@ -1266,7 +1275,7 @@ function ArtifactCard({
         <View style={[styles.cardIcon, missing && styles.cardIconMissing]}>
           <Icon
             name={missing ? "AlertTriangle" : KIND_ICONS[entry.kind]}
-            size={20}
+            size={compact ? CARD_ICON_GLYPH_SIZE_COMPACT : CARD_ICON_GLYPH_SIZE}
             color={missing ? theme.colors.statusWarning : theme.colors.foregroundMuted}
           />
         </View>
