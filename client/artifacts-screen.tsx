@@ -1,0 +1,1122 @@
+import type { PluginTheme } from "@getpaseo/plugin";
+import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import {
+  openExternalUrl,
+  useRpc,
+  useSettings,
+  useSubscription,
+  useWorkspace,
+  useWorkspaceLayout,
+} from "@getpaseo/plugin/client";
+import {
+  copyText,
+  Icon,
+  Loading,
+  ScrollView,
+  TextInput,
+  useToast,
+} from "@getpaseo/plugin/client/ui";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Image,
+  Platform,
+  Pressable,
+  Text,
+  View,
+  type ImageStyle,
+  type TextStyle,
+} from "react-native";
+import {
+  artifactLocation,
+  artifactWorkspaceGroup,
+  groupArtifacts,
+  isFileArtifactKind,
+  type ArtifactGroupSection,
+} from "../shared/artifacts";
+import {
+  artifactRead,
+  artifactRemove,
+  artifactsCheck,
+  artifactsWatch,
+  sideboardPrefsSettings,
+  type ArtifactEntry,
+  type ArtifactGroup,
+  type ArtifactKind,
+  type ArtifactSort,
+} from "../shared/contract";
+import { formatRelativeTime } from "../shared/time";
+import { useHover } from "./dom";
+
+const WATCH_INPUT = {};
+
+const GROUP_OPTIONS: readonly { value: ArtifactGroup; label: string }[] = [
+  { value: "date", label: "Date" },
+  { value: "folder", label: "Folder" },
+  { value: "workspace", label: "Workspace" },
+];
+
+const SORT_OPTIONS: readonly { value: ArtifactSort; label: string }[] = [
+  { value: "newest", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
+  { value: "title", label: "Title A–Z" },
+];
+
+const KIND_LABELS: Readonly<Record<ArtifactKind, string>> = {
+  file: "File",
+  image: "Image",
+  pullRequest: "Pull request",
+  ticket: "Ticket",
+  link: "Link",
+};
+
+const KIND_ICONS: Readonly<Record<ArtifactKind, string>> = {
+  file: "FileText",
+  image: "Image",
+  pullRequest: "GitPullRequest",
+  ticket: "CircleDot",
+  link: "Link",
+};
+
+const MONO_FONT = Platform.select({
+  ios: "Menlo",
+  android: "monospace",
+  default: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+});
+
+type PreviewReady =
+  | { ok: true; kind: "text"; text: string; truncated: boolean }
+  | { ok: true; kind: "image"; dataUrl: string };
+
+type PreviewState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "placeholder" }
+  | { status: "ready"; result: PreviewReady }
+  | { status: "error"; error: string };
+
+function createStyles(theme: PluginTheme, compact: boolean): Record<string, TextStyle> {
+  const colors = theme.colors;
+  return {
+    screen: { flex: 1, backgroundColor: colors.surface0 },
+    header: {
+      paddingHorizontal: compact ? 14 : 20,
+      paddingTop: compact ? 12 : 16,
+      paddingBottom: 10,
+      gap: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    headerRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+    title: {
+      color: colors.foreground,
+      fontSize: compact ? 20 : 24,
+      lineHeight: compact ? 26 : 30,
+      fontWeight: "700",
+    },
+    count: { color: colors.foregroundMuted, fontSize: 12, lineHeight: 16 },
+    searchWrap: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      height: 36,
+      paddingHorizontal: 10,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface1,
+    },
+    searchInput: {
+      flex: 1,
+      minWidth: 0,
+      color: colors.foreground,
+      fontSize: 13,
+      lineHeight: 18,
+      paddingVertical: 0,
+    },
+    toolbar: {
+      paddingHorizontal: compact ? 14 : 20,
+      paddingVertical: 10,
+      gap: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    toolbarRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
+    toolbarLabel: {
+      color: colors.foregroundMuted,
+      fontSize: 11,
+      lineHeight: 16,
+      fontWeight: "600",
+      marginRight: 2,
+    },
+    chip: {
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface1,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    chipActive: { borderColor: colors.accent, backgroundColor: colors.surface2 },
+    chipText: { color: colors.foregroundMuted, fontSize: 12, lineHeight: 16, fontWeight: "500" },
+    chipTextActive: { color: colors.foreground, fontWeight: "600" },
+    body: { flex: 1 },
+    wideBody: { flex: 1, flexDirection: "row", minHeight: 0 },
+    listPane: { flex: 1, minWidth: 0, borderRightWidth: 1, borderRightColor: colors.border },
+    detailPane: { flex: 1.15, minWidth: 0 },
+    listContent: { paddingVertical: 6 },
+    detailContent: { padding: compact ? 14 : 20, gap: 14 },
+    groupHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: compact ? 14 : 20,
+      paddingVertical: 6,
+    },
+    groupLabel: {
+      color: colors.foregroundMuted,
+      fontSize: 12,
+      lineHeight: 16,
+      fontWeight: "600",
+      flexShrink: 1,
+    },
+    groupCount: { color: colors.foregroundMuted, fontSize: 11, lineHeight: 16 },
+    row: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 8,
+      paddingHorizontal: compact ? 14 : 20,
+      paddingVertical: 8,
+    },
+    rowIcon: { width: 16, height: 18, alignItems: "center", justifyContent: "center" },
+    rowBody: { flex: 1, minWidth: 0, gap: 2 },
+    rowTitleLine: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
+    rowTitle: { color: colors.foreground, fontSize: 13, lineHeight: 17, flexShrink: 1 },
+    rowSubtitle: {
+      color: colors.foregroundMuted,
+      fontSize: 11,
+      lineHeight: 15,
+      flexShrink: 1,
+    },
+    rowDate: { color: colors.foregroundMuted, fontSize: 11, lineHeight: 15, flexShrink: 0 },
+    missingChip: {
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: colors.statusWarning,
+      paddingHorizontal: 6,
+      paddingVertical: 1,
+      flexShrink: 0,
+    },
+    missingChipText: {
+      color: colors.statusWarning,
+      fontSize: 10,
+      lineHeight: 13,
+      fontWeight: "600",
+    },
+    detailHeader: { gap: 4 },
+    detailKindRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    detailKind: {
+      color: colors.foregroundMuted,
+      fontSize: 11,
+      lineHeight: 15,
+      fontWeight: "600",
+      textTransform: "uppercase",
+      letterSpacing: 0.4,
+    },
+    detailTitle: {
+      color: colors.foreground,
+      fontSize: compact ? 18 : 20,
+      lineHeight: compact ? 24 : 26,
+      fontWeight: "700",
+    },
+    warningCard: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 8,
+      padding: 10,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.statusWarning,
+      backgroundColor: colors.surface1,
+    },
+    warningText: { color: colors.statusWarning, fontSize: 12, lineHeight: 16, flex: 1 },
+    sectionLabel: {
+      color: colors.foregroundMuted,
+      fontSize: 11,
+      lineHeight: 15,
+      fontWeight: "600",
+      textTransform: "uppercase",
+      letterSpacing: 0.4,
+    },
+    previewBox: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 8,
+      backgroundColor: colors.surface1,
+      padding: 10,
+    },
+    previewText: {
+      color: colors.foreground,
+      fontSize: 12,
+      lineHeight: 17,
+      fontFamily: MONO_FONT,
+    },
+    previewNote: { color: colors.foregroundMuted, fontSize: 11, lineHeight: 15 },
+    previewImage: {
+      width: "100%",
+      height: 240,
+      borderRadius: 8,
+      backgroundColor: colors.surface1,
+    },
+    previewPlaceholder: {
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      paddingVertical: 28,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface1,
+    },
+    metadata: { gap: 8 },
+    metaRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+    metaLabel: {
+      color: colors.foregroundMuted,
+      fontSize: 12,
+      lineHeight: 17,
+      width: 112,
+      flexShrink: 0,
+    },
+    metaValue: { color: colors.foreground, fontSize: 12, lineHeight: 17, flex: 1, minWidth: 0 },
+    actions: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
+    button: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface2,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+    },
+    buttonText: { color: colors.foreground, fontSize: 12, lineHeight: 16, fontWeight: "500" },
+    dangerButton: { borderColor: colors.statusDanger },
+    dangerButtonText: {
+      color: colors.statusDanger,
+      fontSize: 12,
+      lineHeight: 16,
+      fontWeight: "500",
+    },
+    disabledButton: { opacity: 0.5 },
+    emptyState: {
+      alignItems: "center",
+      justifyContent: "center",
+      padding: compact ? 24 : 40,
+      gap: 8,
+    },
+    emptyTitle: {
+      color: colors.foreground,
+      fontSize: 14,
+      lineHeight: 20,
+      fontWeight: "600",
+      textAlign: "center",
+    },
+    emptyText: {
+      color: colors.foregroundMuted,
+      fontSize: 12,
+      lineHeight: 17,
+      textAlign: "center",
+      maxWidth: 360,
+    },
+    detailPlaceholder: {
+      alignItems: "center",
+      justifyContent: "center",
+      padding: compact ? 24 : 40,
+      gap: 8,
+    },
+    error: { color: colors.statusDanger, fontSize: 12, lineHeight: 17, padding: 16 },
+  };
+}
+
+export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps) {
+  const compact = layout.compact;
+  const styles = useMemo(() => createStyles(theme, compact), [theme, compact]);
+  const toast = useToast();
+  const checkMissing = useRpc(artifactsCheck);
+  const removeArtifact = useRpc(artifactRemove);
+  const settings = useSettings(sideboardPrefsSettings);
+
+  const [entries, setEntries] = useState<ArtifactEntry[] | null>(null);
+  const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set());
+  const [query, setQuery] = useState("");
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
+  const [removingKey, setRemovingKey] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [group, setGroup] = useState<ArtifactGroup>("date");
+  const [sort, setSort] = useState<ArtifactSort>("newest");
+  const hydratedRef = useRef(false);
+  const touchedRef = useRef(false);
+  const attemptedRef = useRef<{ group: ArtifactGroup; sort: ArtifactSort } | null>(null);
+
+  const subscription = useSubscription(artifactsWatch, WATCH_INPUT, (event) => {
+    setEntries(event.entries);
+  });
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    void checkMissing({}).then(
+      (result) => {
+        if (live) setMissing(new Set(result.missing));
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [checkMissing, entries]);
+
+  const settingsStatus = settings.status;
+  const settingsValues = settings.status === "ready" ? settings.values : null;
+  const settingsRevision = settings.status === "ready" ? settings.revision : null;
+  const saveSettings = settings.save;
+  const reloadSettings = settings.reload;
+
+  useEffect(() => {
+    if (settingsStatus !== "ready" || settingsValues === null || hydratedRef.current) return;
+    hydratedRef.current = true;
+    if (touchedRef.current) return;
+    setGroup(settingsValues.artifactsGroup);
+    setSort(settingsValues.artifactsSort);
+  }, [settingsStatus, settingsValues]);
+
+  useEffect(() => {
+    if (settingsStatus !== "ready" || settingsValues === null || settingsRevision === null) return;
+    if (!hydratedRef.current) return;
+    if (settingsValues.artifactsGroup === group && settingsValues.artifactsSort === sort) {
+      attemptedRef.current = null;
+      return;
+    }
+    if (attemptedRef.current?.group === group && attemptedRef.current?.sort === sort) return;
+    attemptedRef.current = { group, sort };
+    void saveSettings(
+      { ...settingsValues, artifactsGroup: group, artifactsSort: sort },
+      settingsRevision,
+    ).then((saved) => {
+      if (!saved) void reloadSettings();
+    });
+  }, [group, sort, settingsStatus, settingsValues, settingsRevision, saveSettings, reloadSettings]);
+
+  useEffect(() => {
+    if (selectedKey === null || entries === null) return;
+    if (!entries.some((entry) => entry.key === selectedKey)) setSelectedKey(null);
+  }, [entries, selectedKey]);
+
+  const sections = useMemo(
+    () => (entries === null ? [] : groupArtifacts(entries, { group, sort, query })),
+    [entries, group, sort, query],
+  );
+
+  const selectedEntry = useMemo(
+    () =>
+      selectedKey === null || entries === null
+        ? null
+        : entries.find((entry) => entry.key === selectedKey) ?? null,
+    [entries, selectedKey],
+  );
+
+  const changeGroup = (next: ArtifactGroup) => {
+    touchedRef.current = true;
+    setGroup(next);
+  };
+
+  const changeSort = (next: ArtifactSort) => {
+    touchedRef.current = true;
+    setSort(next);
+  };
+
+  const toggleGroup = (id: string) => {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const copyLocation = useCallback(
+    (entry: ArtifactEntry) => {
+      const location = artifactLocation(entry);
+      if (!location) return;
+      const message = isFileArtifactKind(entry.kind) ? "Path copied" : "URL copied";
+      void copyText(location).then(
+        () => toast.show(message),
+        () => toast.error("Copy failed"),
+      );
+    },
+    [toast],
+  );
+
+  const openUrl = useCallback((url: string) => {
+    void openExternalUrl(url).catch((error) => {
+      console.error("[paseo-sideboard] could not open artifact url:", error);
+    });
+  }, []);
+
+  const onRemove = useCallback(
+    (entry: ArtifactEntry) => {
+      if (removingKey !== null) return;
+      setRemovingKey(entry.key);
+      void removeArtifact({ key: entry.key })
+        .then(
+          (result) => {
+            if (result.ok) {
+              toast.show("Removed from Artifacts");
+              setSelectedKey((current) => (current === entry.key ? null : current));
+            } else {
+              toast.error("Couldn't remove from Artifacts");
+            }
+          },
+          () => {
+            toast.error("Couldn't remove from Artifacts");
+          },
+        )
+        .finally(() => setRemovingKey(null));
+    },
+    [removingKey, removeArtifact, toast],
+  );
+
+  if (entries === null) {
+    if (subscription.status === "error") {
+      return (
+        <View style={styles.screen}>
+          <Text style={styles.error}>{subscription.error.message}</Text>
+        </View>
+      );
+    }
+    return <Loading />;
+  }
+
+  const hasQuery = query.trim().length > 0;
+  const list = (
+    <ArtifactList
+      theme={theme}
+      styles={styles}
+      sections={sections}
+      missing={missing}
+      selectedKey={selectedKey}
+      collapsedGroups={collapsedGroups}
+      now={now}
+      hasQuery={hasQuery}
+      query={query}
+      onSelect={setSelectedKey}
+      onToggleGroup={toggleGroup}
+      onClearSearch={() => setQuery("")}
+    />
+  );
+  const detail = selectedEntry ? (
+    <ArtifactDetailPane
+      key={selectedEntry.key}
+      entry={selectedEntry}
+      missing={missing.has(selectedEntry.key)}
+      removing={removingKey === selectedEntry.key}
+      theme={theme}
+      compact={compact}
+      styles={styles}
+      navigation={navigation}
+      onCopy={copyLocation}
+      onOpenUrl={openUrl}
+      onRemove={onRemove}
+    />
+  ) : (
+    <View style={styles.detailPlaceholder}>
+      <Icon name="Package" size={22} color={theme.colors.foregroundMuted} />
+      <Text style={styles.emptyText}>Select an artifact to see its details.</Text>
+    </View>
+  );
+
+  return (
+    <View style={styles.screen}>
+      <View style={styles.header}>
+        <View style={styles.headerRow}>
+          <Text style={styles.title}>Artifacts</Text>
+          <Text style={styles.count}>
+            {entries.length} {entries.length === 1 ? "artifact" : "artifacts"}
+          </Text>
+        </View>
+        <View style={styles.searchWrap}>
+          <Icon name="Search" size={14} color={theme.colors.foregroundMuted} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search title, path, folder, workspace…"
+            placeholderTextColor={theme.colors.foregroundMuted}
+            accessibilityLabel="Search artifacts"
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+            style={styles.searchInput}
+          />
+          {query.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              hitSlop={8}
+              onPress={() => setQuery("")}
+            >
+              <Icon name="X" size={14} color={theme.colors.foregroundMuted} />
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+      <View style={styles.toolbar}>
+        <View style={styles.toolbarRow}>
+          <Text style={styles.toolbarLabel}>Group by</Text>
+          {GROUP_OPTIONS.map((option) => (
+            <Chip
+              key={option.value}
+              label={option.label}
+              selected={group === option.value}
+              styles={styles}
+              onPress={() => changeGroup(option.value)}
+            />
+          ))}
+        </View>
+        <View style={styles.toolbarRow}>
+          <Text style={styles.toolbarLabel}>Sort</Text>
+          {SORT_OPTIONS.map((option) => (
+            <Chip
+              key={option.value}
+              label={option.label}
+              selected={sort === option.value}
+              styles={styles}
+              onPress={() => changeSort(option.value)}
+            />
+          ))}
+        </View>
+      </View>
+      {compact ? (
+        <ScrollView style={styles.body} contentContainerStyle={styles.listContent}>
+          {list}
+          {selectedEntry ? (
+            <View style={{ borderTopWidth: 1, borderTopColor: theme.colors.border }}>
+              {detail}
+            </View>
+          ) : null}
+        </ScrollView>
+      ) : (
+        <View style={styles.wideBody}>
+          <ScrollView style={styles.listPane} contentContainerStyle={styles.listContent}>
+            {list}
+          </ScrollView>
+          <ScrollView style={styles.detailPane}>{detail}</ScrollView>
+        </View>
+      )}
+    </View>
+  );
+}
+
+function Chip({
+  label,
+  selected,
+  styles,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  styles: Record<string, TextStyle>;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={[styles.chip, selected && styles.chipActive]}
+    >
+      <Text style={[styles.chipText, selected && styles.chipTextActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function ArtifactList({
+  theme,
+  styles,
+  sections,
+  missing,
+  selectedKey,
+  collapsedGroups,
+  now,
+  hasQuery,
+  query,
+  onSelect,
+  onToggleGroup,
+  onClearSearch,
+}: {
+  theme: PluginTheme;
+  styles: Record<string, TextStyle>;
+  sections: ArtifactGroupSection[];
+  missing: ReadonlySet<string>;
+  selectedKey: string | null;
+  collapsedGroups: ReadonlySet<string>;
+  now: number;
+  hasQuery: boolean;
+  query: string;
+  onSelect: (key: string) => void;
+  onToggleGroup: (id: string) => void;
+  onClearSearch: () => void;
+}) {
+  if (sections.length === 0) {
+    return (
+      <View style={styles.emptyState}>
+        <Icon
+          name={hasQuery ? "Search" : "Package"}
+          size={24}
+          color={theme.colors.foregroundMuted}
+        />
+        <Text style={styles.emptyTitle}>
+          {hasQuery ? "No matching artifacts" : "No artifacts yet"}
+        </Text>
+        <Text style={styles.emptyText}>
+          {hasQuery
+            ? `Nothing matches "${query.trim()}".`
+            : "Save files, images, links, pull requests, and tickets from Sideboard to find them here."}
+        </Text>
+        {hasQuery ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+            onPress={onClearSearch}
+            style={styles.button}
+          >
+            <Text style={styles.buttonText}>Clear search</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  }
+
+  return (
+    <View>
+      {sections.map((section) => {
+        const collapsed = collapsedGroups.has(section.id);
+        return (
+          <View key={section.id}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${collapsed ? "Expand" : "Collapse"} ${section.label}`}
+              accessibilityState={{ expanded: !collapsed }}
+              onPress={() => onToggleGroup(section.id)}
+              style={styles.groupHeader}
+            >
+              <Icon
+                name={collapsed ? "ChevronRight" : "ChevronDown"}
+                size={14}
+                color={theme.colors.foregroundMuted}
+              />
+              <Text numberOfLines={1} style={styles.groupLabel}>
+                {section.label}
+              </Text>
+              <Text style={styles.groupCount}>{section.entries.length}</Text>
+            </Pressable>
+            {collapsed
+              ? null
+              : section.entries.map((entry) => (
+                  <ArtifactRow
+                    key={entry.key}
+                    entry={entry}
+                    missing={missing.has(entry.key)}
+                    selected={selectedKey === entry.key}
+                    now={now}
+                    theme={theme}
+                    styles={styles}
+                    onSelect={() => onSelect(entry.key)}
+                  />
+                ))}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function ArtifactRow({
+  entry,
+  missing,
+  selected,
+  now,
+  theme,
+  styles,
+  onSelect,
+}: {
+  entry: ArtifactEntry;
+  missing: boolean;
+  selected: boolean;
+  now: number;
+  theme: PluginTheme;
+  styles: Record<string, TextStyle>;
+  onSelect: () => void;
+}) {
+  const { ref, hovered } = useHover();
+  const dateLabel = formatRelativeTime(entry.addedAt, now);
+  const subtitle = isFileArtifactKind(entry.kind)
+    ? entry.folder ?? entry.path ?? ""
+    : entry.origin.workspaceId
+      ? artifactWorkspaceGroup(entry.origin)
+      : entry.url ?? "";
+  return (
+    <View ref={ref}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Select ${entry.title}`}
+        accessibilityState={{ selected }}
+        onPress={onSelect}
+        style={[
+          styles.row,
+          {
+            backgroundColor: selected
+              ? theme.colors.surface2
+              : hovered
+                ? theme.colors.surface1
+                : "transparent",
+          },
+        ]}
+      >
+        <View style={styles.rowIcon}>
+          <Icon name={KIND_ICONS[entry.kind]} size={15} color={theme.colors.foregroundMuted} />
+        </View>
+        <View style={styles.rowBody}>
+          <View style={styles.rowTitleLine}>
+            <Text numberOfLines={1} style={styles.rowTitle}>
+              {entry.title}
+            </Text>
+            {missing ? (
+              <View style={styles.missingChip}>
+                <Text style={styles.missingChipText}>Missing</Text>
+              </View>
+            ) : null}
+            {dateLabel ? (
+              <Text style={[styles.rowDate, { marginLeft: "auto" }]}>{dateLabel}</Text>
+            ) : null}
+          </View>
+          {subtitle ? (
+            <Text numberOfLines={1} style={styles.rowSubtitle}>
+              {subtitle}
+            </Text>
+          ) : null}
+        </View>
+      </Pressable>
+    </View>
+  );
+}
+
+function ArtifactDetailPane({
+  entry,
+  missing,
+  removing,
+  theme,
+  compact,
+  styles,
+  navigation,
+  onCopy,
+  onOpenUrl,
+  onRemove,
+}: {
+  entry: ArtifactEntry;
+  missing: boolean;
+  removing: boolean;
+  theme: PluginTheme;
+  compact: boolean;
+  styles: Record<string, TextStyle>;
+  navigation?: PluginScreenProps["navigation"];
+  onCopy: (entry: ArtifactEntry) => void;
+  onOpenUrl: (url: string) => void;
+  onRemove: (entry: ArtifactEntry) => void;
+}) {
+  const readArtifact = useRpc(artifactRead);
+  const fileKind = isFileArtifactKind(entry.kind);
+  const location = artifactLocation(entry);
+  const path = entry.path;
+  const url = entry.url;
+  const workspaceId = entry.origin.workspaceId;
+  const svg = entry.kind === "image" && path !== null && path.toLowerCase().endsWith(".svg");
+  const addedTime = Date.parse(entry.addedAt);
+  const addedAtLabel = Number.isNaN(addedTime)
+    ? entry.addedAt
+    : new Date(addedTime).toLocaleString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      });
+  const workspaceText = !entry.origin.workspaceId
+    ? "No workspace"
+    : entry.origin.workspaceName?.trim() || "Workspace";
+  const projectParts = [entry.origin.projectName?.trim(), entry.origin.branch?.trim()].filter(
+    (part): part is string => Boolean(part),
+  );
+  const projectBranch = projectParts.length > 0 ? projectParts.join(" · ") : "—";
+  const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
+
+  useEffect(() => {
+    if (!fileKind || missing || path === null) {
+      setPreview({ status: "idle" });
+      return;
+    }
+    if (svg) {
+      setPreview({ status: "placeholder" });
+      return;
+    }
+    let live = true;
+    setPreview({ status: "loading" });
+    void readArtifact({ key: entry.key }).then(
+      (result) => {
+        if (!live) return;
+        if (result.ok) setPreview({ status: "ready", result });
+        else setPreview({ status: "error", error: result.error });
+      },
+      (reason) => {
+        if (!live) return;
+        setPreview({
+          status: "error",
+          error: reason instanceof Error ? reason.message : String(reason),
+        });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [entry.key, fileKind, missing, path, readArtifact, svg]);
+
+  return (
+    <View style={styles.detailContent}>
+      <View style={styles.detailHeader}>
+        <View style={styles.detailKindRow}>
+          <Icon name={KIND_ICONS[entry.kind]} size={14} color={theme.colors.foregroundMuted} />
+          <Text style={styles.detailKind}>{KIND_LABELS[entry.kind]}</Text>
+        </View>
+        <Text style={styles.detailTitle}>{entry.title}</Text>
+      </View>
+
+      {missing ? (
+        <View style={styles.warningCard}>
+          <Icon name="AlertTriangle" size={15} color={theme.colors.statusWarning} />
+          <Text style={styles.warningText}>
+            This file is missing from disk. The catalog entry is kept until you remove it.
+          </Text>
+        </View>
+      ) : null}
+
+      {fileKind ? (
+        <View style={{ gap: 6 }}>
+          <Text style={styles.sectionLabel}>Preview</Text>
+          {missing ? (
+            <Text style={styles.previewNote}>Preview unavailable — the file is missing.</Text>
+          ) : preview.status === "loading" ? (
+            <Text style={styles.previewNote}>Loading preview…</Text>
+          ) : preview.status === "placeholder" ? (
+            <View style={styles.previewPlaceholder}>
+              <Icon name="Image" size={22} color={theme.colors.foregroundMuted} />
+              <Text style={styles.previewNote}>SVG preview is not shown</Text>
+            </View>
+          ) : preview.status === "error" ? (
+            <Text style={styles.previewNote}>{preview.error}</Text>
+          ) : preview.status === "ready" ? (
+            preview.result.kind === "image" ? (
+              <Image
+                source={{ uri: preview.result.dataUrl }}
+                style={styles.previewImage as ImageStyle}
+                resizeMode="contain"
+                accessibilityLabel={`Preview of ${entry.title}`}
+              />
+            ) : (
+              <View style={{ gap: 6 }}>
+                <View style={styles.previewBox}>
+                  <Text style={styles.previewText}>{preview.result.text}</Text>
+                </View>
+                {preview.result.truncated ? (
+                  <Text style={styles.previewNote}>Showing the first 64 KiB.</Text>
+                ) : null}
+              </View>
+            )
+          ) : null}
+        </View>
+      ) : null}
+
+      <View style={{ gap: 8 }}>
+        <Text style={styles.sectionLabel}>Details</Text>
+        <View style={styles.metadata}>
+          <MetadataRow
+            styles={styles}
+            label={fileKind ? "Path" : "URL"}
+            value={location || "—"}
+          />
+          <MetadataRow
+            styles={styles}
+            label={fileKind ? "Folder" : "Reference"}
+            value={fileKind ? entry.folder ?? "—" : KIND_LABELS[entry.kind]}
+          />
+          <MetadataRow styles={styles} label="Workspace" value={workspaceText} />
+          <MetadataRow
+            styles={styles}
+            label="Project / branch"
+            value={projectBranch}
+          />
+          <MetadataRow
+            styles={styles}
+            label="Added to Artifacts"
+            value={addedAtLabel}
+          />
+        </View>
+      </View>
+
+      <View style={styles.actions}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={fileKind ? "Copy path" : "Copy URL"}
+          onPress={() => onCopy(entry)}
+          style={styles.button}
+        >
+          <Icon name="Copy" size={14} color={theme.colors.foreground} />
+          <Text style={styles.buttonText}>{fileKind ? "Copy path" : "Copy URL"}</Text>
+        </Pressable>
+        {!fileKind && url !== null ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open in default browser"
+            onPress={() => onOpenUrl(url)}
+            style={styles.button}
+          >
+            <Icon name="ExternalLink" size={14} color={theme.colors.foreground} />
+            <Text style={styles.buttonText}>Open in default browser</Text>
+          </Pressable>
+        ) : null}
+        {fileKind && path !== null && workspaceId !== null ? (
+          <OpenInPaseoGate
+            workspaceId={workspaceId}
+            path={path}
+            disabled={missing}
+            navigation={navigation}
+            theme={theme}
+            styles={styles}
+          />
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Remove from Artifacts"
+          accessibilityState={{ disabled: removing }}
+          disabled={removing}
+          onPress={() => onRemove(entry)}
+          style={[styles.button, styles.dangerButton, removing && styles.disabledButton]}
+        >
+          <Icon name="Trash2" size={14} color={theme.colors.statusDanger} />
+          <Text style={styles.dangerButtonText}>
+            {removing ? "Removing…" : "Remove from Artifacts"}
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function MetadataRow({
+  styles,
+  label,
+  value,
+}: {
+  styles: Record<string, TextStyle>;
+  label: string;
+  value: string;
+}) {
+  return (
+    <View style={styles.metaRow}>
+      <Text style={styles.metaLabel}>{label}</Text>
+      <Text selectable style={styles.metaValue}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+function OpenInPaseoGate({
+  workspaceId,
+  path,
+  disabled,
+  navigation,
+  theme,
+  styles,
+}: {
+  workspaceId: string;
+  path: string;
+  disabled: boolean;
+  navigation?: PluginScreenProps["navigation"];
+  theme: PluginTheme;
+  styles: Record<string, TextStyle>;
+}) {
+  const workspace = useWorkspace(workspaceId);
+  if (workspace === null) return null;
+  return (
+    <OpenInPaseoButton
+      workspaceId={workspaceId}
+      path={path}
+      disabled={disabled}
+      navigation={navigation}
+      theme={theme}
+      styles={styles}
+    />
+  );
+}
+
+function OpenInPaseoButton({
+  workspaceId,
+  path,
+  disabled,
+  navigation,
+  theme,
+  styles,
+}: {
+  workspaceId: string;
+  path: string;
+  disabled: boolean;
+  navigation?: PluginScreenProps["navigation"];
+  theme: PluginTheme;
+  styles: Record<string, TextStyle>;
+}) {
+  const workspaceLayout = useWorkspaceLayout(workspaceId);
+  const [error, setError] = useState<string | null>(null);
+  const onPress = () => {
+    if (disabled) return;
+    try {
+      workspaceLayout.open({ panelId: "paseo/file", params: { path } });
+      navigation?.openWorkspace({ workspaceId });
+      setError(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    }
+  };
+  return (
+    <View style={{ gap: 4 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Open in Paseo"
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        onPress={onPress}
+        style={[styles.button, disabled && styles.disabledButton]}
+      >
+        <Icon name="FolderOpen" size={14} color={theme.colors.foreground} />
+        <Text style={styles.buttonText}>Open in Paseo</Text>
+      </Pressable>
+      {error !== null ? (
+        <Text style={styles.previewNote}>Couldn't open in Paseo: {error}</Text>
+      ) : null}
+    </View>
+  );
+}
