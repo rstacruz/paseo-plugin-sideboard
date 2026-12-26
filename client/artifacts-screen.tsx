@@ -46,9 +46,13 @@ import {
   type ArtifactSort,
 } from "../shared/contract";
 import { formatRelativeTime } from "../shared/time";
-import { useHover } from "./dom";
+import { asDom, useHover } from "./dom";
 
 const WATCH_INPUT = {};
+
+const ROW_MENU_WIDTH = 208;
+const ROW_MENU_ITEM_HEIGHT = 36;
+const ROW_MENU_PADDING = 4;
 
 type ToolbarMenu = "group" | "sort";
 
@@ -209,6 +213,46 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       zIndex: 40,
       backgroundColor: "transparent",
     },
+    rowMenuButton: {
+      position: "absolute",
+      right: compact ? 8 : 14,
+      top: 5,
+      width: 28,
+      height: 28,
+      borderRadius: 6,
+      alignItems: "center",
+      justifyContent: "center",
+      zIndex: 1,
+    },
+    rowMenuButtonActive: { backgroundColor: colors.surface2 },
+    rowMenuButtonPressed: { backgroundColor: colors.surface1 },
+    rowMenu: {
+      position: "absolute",
+      width: ROW_MENU_WIDTH,
+      padding: ROW_MENU_PADDING,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface1,
+      zIndex: 70,
+      boxShadow: "0 8px 24px rgba(0,0,0,0.25)",
+    },
+    rowMenuItem: {
+      minHeight: ROW_MENU_ITEM_HEIGHT,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 8,
+      paddingVertical: compact ? 10 : 6,
+      borderRadius: 6,
+    },
+    rowMenuItemPressed: { backgroundColor: colors.surface2 },
+    rowMenuItemText: {
+      color: colors.statusDanger,
+      fontSize: compact ? 14 : 13,
+      lineHeight: 18,
+      fontWeight: "500",
+    },
     modalSheetContent: {
       paddingHorizontal: 8,
       paddingTop: 6,
@@ -240,7 +284,8 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       flexDirection: "row",
       alignItems: "flex-start",
       gap: 8,
-      paddingHorizontal: compact ? 14 : 20,
+      paddingLeft: compact ? 14 : 20,
+      paddingRight: compact ? 44 : 48,
       paddingVertical: 8,
     },
     rowIcon: { width: 16, height: 18, alignItems: "center", justifyContent: "center" },
@@ -438,6 +483,8 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   const [group, setGroup] = useState<ArtifactGroup>("date");
   const [sort, setSort] = useState<ArtifactSort>("newest");
   const [openMenu, setOpenMenu] = useState<ToolbarMenu | null>(null);
+  const [rowMenu, setRowMenu] = useState<{ key: string; x: number; y: number } | null>(null);
+  const [screenSize, setScreenSize] = useState({ width: 0, height: 0 });
   const [hydrated, setHydrated] = useState(false);
   const [saveEpoch, setSaveEpoch] = useState(0);
   const touchedGroupRef = useRef(false);
@@ -447,6 +494,7 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   const pendingViewRef = useRef<{ group: ArtifactGroup; sort: ArtifactSort } | null>(null);
   const savingViewRef = useRef(false);
   const failedViewRef = useRef<{ group: ArtifactGroup; sort: ArtifactSort } | null>(null);
+  const screenRef = useRef<View | null>(null);
 
   const subscription = useSubscription(artifactsWatch, WATCH_INPUT, (event) => {
     setEntries(event.entries);
@@ -471,18 +519,21 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   }, [checkMissing, entries]);
 
   useEffect(() => {
-    if (openMenu === null) return;
+    if (openMenu === null && rowMenu === null) return;
     const target = globalThis as {
       addEventListener?: (type: string, fn: (event: { key?: string }) => void) => void;
       removeEventListener?: (type: string, fn: (event: { key?: string }) => void) => void;
     };
     if (target.addEventListener === undefined) return;
     const onKeyDown = (event: { key?: string }) => {
-      if (event.key === "Escape") setOpenMenu(null);
+      if (event.key === "Escape") {
+        setOpenMenu(null);
+        setRowMenu(null);
+      }
     };
     target.addEventListener("keydown", onKeyDown);
     return () => target.removeEventListener?.("keydown", onKeyDown);
-  }, [openMenu]);
+  }, [openMenu, rowMenu]);
 
   const settingsStatus = settings.status;
   const settingsValues = settings.status === "ready" ? settings.values : null;
@@ -553,6 +604,11 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
     if (!entries.some((entry) => entry.key === selectedKey)) setSelectedKey(null);
   }, [entries, selectedKey]);
 
+  useEffect(() => {
+    if (rowMenu === null || entries === null) return;
+    if (!entries.some((entry) => entry.key === rowMenu.key)) setRowMenu(null);
+  }, [entries, rowMenu]);
+
   const sections = useMemo(
     () => (entries === null ? [] : groupArtifacts(entries, { group, sort, query })),
     [entries, group, sort, query],
@@ -564,6 +620,14 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
         ? null
         : entries.find((entry) => entry.key === selectedKey) ?? null,
     [entries, selectedKey],
+  );
+
+  const rowMenuEntry = useMemo(
+    () =>
+      rowMenu === null || entries === null
+        ? null
+        : entries.find((entry) => entry.key === rowMenu.key) ?? null,
+    [entries, rowMenu],
   );
 
   const changeGroup = (next: ArtifactGroup) => {
@@ -616,6 +680,27 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
     });
   }, []);
 
+  const closeRowMenu = useCallback(() => setRowMenu(null), []);
+
+  const openRowMenu = useCallback(
+    (key: string, clientX: number, clientY: number) => {
+      setOpenMenu(null);
+      if (compact) {
+        setRowMenu({ key, x: 0, y: 0 });
+        return;
+      }
+      if (Platform.OS === "web") {
+        const rect = asDom(screenRef.current)?.getBoundingClientRect();
+        setRowMenu({ key, x: clientX - (rect?.left ?? 0), y: clientY - (rect?.top ?? 0) });
+        return;
+      }
+      screenRef.current?.measure?.((_x, _y, _width, _height, pageX, pageY) => {
+        setRowMenu({ key, x: clientX - pageX, y: clientY - pageY });
+      });
+    },
+    [compact],
+  );
+
   const onRemove = useCallback(
     (entry: ArtifactEntry) => {
       if (removingKey !== null) return;
@@ -665,6 +750,8 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
       hasQuery={hasQuery}
       query={query}
       onSelect={setSelectedKey}
+      rowMenuKey={rowMenu?.key ?? null}
+      onOpenMenu={openRowMenu}
       onToggleGroup={toggleGroup}
       onClearSearch={() => setQuery("")}
     />
@@ -691,7 +778,16 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   );
 
   return (
-    <View style={styles.screen}>
+    <View
+      ref={screenRef}
+      style={styles.screen}
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setScreenSize((prev) =>
+          prev.width === width && prev.height === height ? prev : { width, height },
+        );
+      }}
+    >
       <View style={styles.header}>
         {compact ? null : (
           <View style={styles.headerRow}>
@@ -731,7 +827,10 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
               accessibilityLabel={`Group by, ${groupLabel}`}
               accessibilityState={{ expanded: openMenu === "group" }}
               aria-expanded={openMenu === "group"}
-              onPress={() => setOpenMenu(openMenu === "group" ? null : "group")}
+              onPress={() => {
+                setRowMenu(null);
+                setOpenMenu(openMenu === "group" ? null : "group");
+              }}
               style={({ pressed }) => [
                 styles.controlButton,
                 compact && styles.compactControlButton,
@@ -760,7 +859,10 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
               accessibilityLabel={`Sort by, ${sortLabel}`}
               accessibilityState={{ expanded: openMenu === "sort" }}
               aria-expanded={openMenu === "sort"}
-              onPress={() => setOpenMenu(openMenu === "sort" ? null : "sort")}
+              onPress={() => {
+                setRowMenu(null);
+                setOpenMenu(openMenu === "sort" ? null : "sort");
+              }}
               style={({ pressed }) => [
                 styles.controlButton,
                 compact && styles.compactControlButton,
@@ -846,6 +948,46 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
           style={styles.menuScrim}
         />
       ) : null}
+      {!compact && rowMenu !== null && rowMenuEntry !== null ? (
+        <ArtifactRowMenuLayer
+          theme={theme}
+          styles={styles}
+          x={rowMenu.x}
+          y={rowMenu.y}
+          size={screenSize}
+          removing={removingKey === rowMenuEntry.key}
+          onRemove={() => {
+            const entry = rowMenuEntry;
+            setRowMenu(null);
+            onRemove(entry);
+          }}
+          onClose={closeRowMenu}
+        />
+      ) : null}
+      {compact ? (
+        <Modal
+          title="Artifact actions"
+          open={rowMenuEntry !== null}
+          onOpenChange={(open) => {
+            if (!open) setRowMenu(null);
+          }}
+        >
+          <Modal.Content contentContainerStyle={styles.modalSheetContent}>
+            {rowMenuEntry !== null ? (
+              <RemoveArtifactMenuItem
+                theme={theme}
+                styles={styles}
+                removing={removingKey === rowMenuEntry.key}
+                onPress={() => {
+                  const entry = rowMenuEntry;
+                  setRowMenu(null);
+                  onRemove(entry);
+                }}
+              />
+            ) : null}
+          </Modal.Content>
+        </Modal>
+      ) : null}
     </View>
   );
 }
@@ -901,11 +1043,13 @@ function ArtifactList({
   sections,
   missing,
   selectedKey,
+  rowMenuKey,
   collapsedGroups,
   now,
   hasQuery,
   query,
   onSelect,
+  onOpenMenu,
   onToggleGroup,
   onClearSearch,
 }: {
@@ -914,11 +1058,13 @@ function ArtifactList({
   sections: ArtifactGroupSection[];
   missing: ReadonlySet<string>;
   selectedKey: string | null;
+  rowMenuKey: string | null;
   collapsedGroups: ReadonlySet<string>;
   now: number;
   hasQuery: boolean;
   query: string;
   onSelect: (key: string) => void;
+  onOpenMenu: (key: string, clientX: number, clientY: number) => void;
   onToggleGroup: (id: string) => void;
   onClearSearch: () => void;
 }) {
@@ -983,10 +1129,14 @@ function ArtifactList({
                     entry={entry}
                     missing={missing.has(entry.key)}
                     selected={selectedKey === entry.key}
+                    menuOpen={rowMenuKey === entry.key}
                     now={now}
                     theme={theme}
                     styles={styles}
                     onSelect={() => onSelect(entry.key)}
+                    onOpenMenu={(clientX, clientY) =>
+                      onOpenMenu(entry.key, clientX, clientY)
+                    }
                   />
                 ))}
           </View>
@@ -1000,20 +1150,25 @@ function ArtifactRow({
   entry,
   missing,
   selected,
+  menuOpen,
   now,
   theme,
   styles,
   onSelect,
+  onOpenMenu,
 }: {
   entry: ArtifactEntry;
   missing: boolean;
   selected: boolean;
+  menuOpen: boolean;
   now: number;
   theme: PluginTheme;
   styles: Record<string, TextStyle>;
   onSelect: () => void;
+  onOpenMenu: (clientX: number, clientY: number) => void;
 }) {
   const { ref, hovered } = useHover();
+  const menuButtonRef = useRef<View | null>(null);
   const dateLabel = formatRelativeTime(entry.addedAt, now);
   const subtitle = isFileArtifactKind(entry.kind)
     ? entry.folder ?? entry.path ?? ""
@@ -1021,7 +1176,7 @@ function ArtifactRow({
       ? artifactWorkspaceGroup(entry.origin)
       : entry.url ?? "";
   return (
-    <View ref={ref}>
+    <View ref={ref} style={{ position: "relative" }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Select ${entry.title}`}
@@ -1062,7 +1217,117 @@ function ArtifactRow({
           ) : null}
         </View>
       </Pressable>
+      <Pressable
+        ref={menuButtonRef}
+        accessibilityRole="button"
+        accessibilityLabel={`More actions for ${entry.title}`}
+        accessibilityState={{ expanded: menuOpen }}
+        aria-expanded={menuOpen}
+        hitSlop={6}
+        onPress={(event) => {
+          if (Platform.OS === "web") {
+            const rect = asDom(menuButtonRef.current)?.getBoundingClientRect();
+            if (rect) {
+              onOpenMenu(rect.left, rect.bottom);
+              return;
+            }
+          }
+          onOpenMenu(event.nativeEvent.pageX, event.nativeEvent.pageY);
+        }}
+        style={({ pressed }) => [
+          styles.rowMenuButton,
+          (hovered || menuOpen) && styles.rowMenuButtonActive,
+          pressed && styles.rowMenuButtonPressed,
+        ]}
+      >
+        <Icon
+          name="MoreHorizontal"
+          size={16}
+          color={
+            hovered || menuOpen ? theme.colors.foreground : theme.colors.foregroundMuted
+          }
+        />
+      </Pressable>
     </View>
+  );
+}
+
+function RemoveArtifactMenuItem({
+  theme,
+  styles,
+  removing,
+  onPress,
+}: {
+  theme: PluginTheme;
+  styles: Record<string, TextStyle>;
+  removing: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="menuitem"
+      accessibilityLabel={removing ? "Removing from Artifacts" : "Remove from Artifacts"}
+      accessibilityState={{ disabled: removing }}
+      aria-disabled={removing}
+      disabled={removing}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.rowMenuItem,
+        pressed && styles.rowMenuItemPressed,
+        removing && styles.disabledButton,
+      ]}
+    >
+      <Icon name="Trash2" size={14} color={theme.colors.statusDanger} />
+      <Text style={styles.rowMenuItemText}>
+        {removing ? "Removing…" : "Remove from Artifacts"}
+      </Text>
+    </Pressable>
+  );
+}
+
+function ArtifactRowMenuLayer({
+  theme,
+  styles,
+  x,
+  y,
+  size,
+  removing,
+  onRemove,
+  onClose,
+}: {
+  theme: PluginTheme;
+  styles: Record<string, TextStyle>;
+  x: number;
+  y: number;
+  size: { width: number; height: number };
+  removing: boolean;
+  onRemove: () => void;
+  onClose: () => void;
+}) {
+  const height = ROW_MENU_ITEM_HEIGHT + ROW_MENU_PADDING * 2;
+  const left = Math.max(6, Math.min(x, size.width - ROW_MENU_WIDTH - 6));
+  const top = Math.max(6, Math.min(y, size.height - height - 6));
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Close menu"
+        onPress={onClose}
+        style={styles.menuScrim}
+      />
+      <View
+        accessibilityRole="menu"
+        accessibilityLabel="Artifact actions"
+        style={[styles.rowMenu, { left, top }]}
+      >
+        <RemoveArtifactMenuItem
+          theme={theme}
+          styles={styles}
+          removing={removing}
+          onPress={onRemove}
+        />
+      </View>
+    </>
   );
 }
 
