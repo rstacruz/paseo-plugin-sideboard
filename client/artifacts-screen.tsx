@@ -259,6 +259,9 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       fontWeight: "600",
       flex: 1,
     },
+    groupProject: {
+      fontWeight: "400",
+    },
     shelfGrid: {
       flexDirection: "row",
       flexWrap: "wrap",
@@ -280,7 +283,6 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       flexDirection: "row",
       alignItems: "flex-start",
       gap: CARD_PADDING,
-      paddingRight: 32,
     },
     cardIcon: {
       width: CARD_ICON_SIZE,
@@ -303,6 +305,7 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       alignItems: "center",
       gap: 8,
       minWidth: 0,
+      paddingRight: 32,
     },
     cardEyebrow: {
       color: colors.foregroundMuted,
@@ -1023,6 +1026,14 @@ function shelfIconName(group: ArtifactGroup, label: string) {
   return "Folder";
 }
 
+function shelfGroupParts(section: ArtifactGroupSection) {
+  const project = section.project;
+  if (!project) return { label: section.label, project: null };
+  const suffix = ` · ${project}`;
+  if (!section.label.endsWith(suffix)) return { label: section.label, project: null };
+  return { label: section.label.slice(0, -suffix.length), project };
+}
+
 function ArtifactShelves({
   theme,
   styles,
@@ -1104,6 +1115,7 @@ function ArtifactShelves({
     <View>
       {sections.map((section) => {
         const collapsed = collapsedGroups.has(section.id);
+        const { label, project } = shelfGroupParts(section);
         return (
           <View key={section.id} style={styles.shelf}>
             <Pressable
@@ -1119,7 +1131,8 @@ function ArtifactShelves({
                 color={theme.colors.foregroundMuted}
               />
               <Text numberOfLines={1} style={styles.groupLabel}>
-                {section.label}
+                {label}
+                {project ? <Text style={styles.groupProject}>{` · ${project}`}</Text> : null}
               </Text>
               <Icon
                 name={collapsed ? "ChevronDown" : "ChevronUp"}

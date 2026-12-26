@@ -611,6 +611,8 @@ async function main() {
       workspaceNewest[0].entries.map((entry) => entry.key),
       [file.key, pr.key, image.key],
     );
+    assert.equal(workspaceNewest[0].project, "acme/mobile-app");
+    assert.equal(workspaceNewest[1].project, undefined);
 
     const workspaceTitle = groupArtifacts(entries, { group: "workspace", sort: "title" });
     assert.deepEqual(

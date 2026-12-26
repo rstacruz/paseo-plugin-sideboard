@@ -249,6 +249,7 @@ export function sortArtifacts(entries: readonly ArtifactEntry[], sort: ArtifactS
 export interface ArtifactGroupSection {
   id: string;
   label: string;
+  project?: string;
   entries: ArtifactEntry[];
 }
 
@@ -285,6 +286,10 @@ export function groupArtifacts(
   const sections = [...buckets.entries()].map(([label, groupEntries]) => ({
     id: `${options.group}:${label}`,
     label,
+    project:
+      options.group === "workspace"
+        ? groupEntries[0]?.origin.projectName?.trim() || undefined
+        : undefined,
     entries: sortArtifacts(groupEntries, options.sort),
   }));
   sections.sort((a, b) => compareGroups(a, b, options.sort));
