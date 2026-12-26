@@ -63,6 +63,67 @@ export function artifactTitle(preferred: string | null | undefined, fallback: st
   return value ? value : fallback.trim();
 }
 
+const FILE_EXTENSION_LABELS: Readonly<Record<string, string>> = {
+  md: "Markdown",
+  markdown: "Markdown",
+  mdx: "MDX",
+  html: "HTML",
+  htm: "HTML",
+  png: "PNG",
+  jpg: "JPEG",
+  jpeg: "JPEG",
+  gif: "GIF",
+  svg: "SVG",
+  webp: "WebP",
+  pdf: "PDF",
+  json: "JSON",
+  txt: "Text",
+};
+
+const HOST_LABELS: Readonly<Record<string, string>> = {
+  "github.com": "GitHub",
+  "gitlab.com": "GitLab",
+  "bitbucket.org": "Bitbucket",
+  "linear.app": "Linear",
+  "notion.so": "Notion",
+  "figma.com": "Figma",
+};
+
+function artifactExtension(filePath: string | null) {
+  const value = filePath?.trim();
+  if (!value) return null;
+  const base = value.slice(Math.max(value.lastIndexOf("/"), value.lastIndexOf("\\")) + 1);
+  const dot = base.lastIndexOf(".");
+  if (dot <= 0 || dot === base.length - 1) return null;
+  return base.slice(dot + 1).toLowerCase();
+}
+
+function artifactHostname(url: string | null) {
+  const value = url?.trim();
+  if (!value) return null;
+  try {
+    const host = new URL(value).hostname.replace(/^www\./i, "");
+    return host || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Short source label shown on compact artifact cards: Markdown, PNG, GitHub, Linear, webaim.org */
+export function artifactSourceLabel(
+  input: Pick<ArtifactEntry, "kind" | "path" | "url">,
+) {
+  if (input.kind === "file" || input.kind === "image") {
+    const extension = artifactExtension(input.path);
+    if (extension === null) return input.kind === "image" ? "Image" : "File";
+    return FILE_EXTENSION_LABELS[extension] ?? extension.toUpperCase();
+  }
+  const host = artifactHostname(input.url);
+  if (input.kind === "link") return host ?? "Link";
+  if (host === null) return input.kind === "pullRequest" ? "Pull request" : "Ticket";
+  return HOST_LABELS[host.toLowerCase()] ?? host;
+}
+
 function parentDirectory(filePath: string) {
   const value = filePath.trim();
   if (!value) return null;
@@ -143,6 +204,32 @@ export function artifactFolderGroup(entry: Pick<ArtifactEntry, "kind" | "folder"
   return entry.folder ?? ARTIFACT_NO_FOLDER_GROUP;
 }
 
+function folderGroupParts(folder: string) {
+  if (folder === ARTIFACT_LINKS_GROUP || folder === ARTIFACT_NO_FOLDER_GROUP) return null;
+  const value = folder.trim();
+  if (!value) return null;
+  const drive = /^([A-Za-z]:[\\/])(.*)$/.exec(value);
+  if (drive) {
+    const root = drive[1] ?? "";
+    const rest = (drive[2] ?? "").replace(/[\\/]+$/, "");
+    if (!rest) return null;
+    const index = Math.max(rest.lastIndexOf("/"), rest.lastIndexOf("\\"));
+    if (index < 0) return { name: rest, parent: root };
+    const name = rest.slice(index + 1);
+    if (!name) return null;
+    const parent = rest.slice(0, index).replace(/[\\/]+$/, "");
+    return { name, parent: parent ? `${root}${parent}` : root };
+  }
+  const trimmed = value.replace(/[\\/]+$/, "");
+  if (!trimmed) return null;
+  const index = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  if (index < 0) return { name: trimmed, parent: null };
+  const name = trimmed.slice(index + 1);
+  if (!name) return null;
+  const parent = trimmed.slice(0, index);
+  return { name, parent: parent || "/" };
+}
+
 export function artifactWorkspaceGroup(origin: ArtifactOrigin) {
   if (!origin.workspaceId) return ARTIFACT_NO_WORKSPACE_GROUP;
   const workspace = origin.workspaceName?.trim() || "Workspace";
@@ -188,6 +275,8 @@ export function sortArtifacts(entries: readonly ArtifactEntry[], sort: ArtifactS
 export interface ArtifactGroupSection {
   id: string;
   label: string;
+  project?: string;
+  folder?: { name: string; parent: string | null };
   entries: ArtifactEntry[];
 }
 
@@ -224,6 +313,11 @@ export function groupArtifacts(
   const sections = [...buckets.entries()].map(([label, groupEntries]) => ({
     id: `${options.group}:${label}`,
     label,
+    project:
+      options.group === "workspace"
+        ? groupEntries[0]?.origin.projectName?.trim() || undefined
+        : undefined,
+    folder: options.group === "folder" ? folderGroupParts(label) ?? undefined : undefined,
     entries: sortArtifacts(groupEntries, options.sort),
   }));
   sections.sort((a, b) => compareGroups(a, b, options.sort));

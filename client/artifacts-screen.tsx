@@ -21,8 +21,11 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, Text, View, type TextStyle } from "react-native";
 import {
+  ARTIFACT_LINKS_GROUP,
+  ARTIFACT_NO_WORKSPACE_GROUP,
   artifactLocation,
   artifactOpenDirectory,
+  artifactSourceLabel,
   artifactWorkspaceGroup,
   groupArtifacts,
   isFileArtifactKind,
@@ -46,18 +49,22 @@ const WATCH_INPUT = {};
 const ROW_MENU_WIDTH = 208;
 const ROW_MENU_ITEM_HEIGHT = 36;
 const ROW_MENU_PADDING = 4;
-const ROW_MENU_SIZE = 28;
-const ROW_MENU_ICON_SIZE = 15;
-const ROW_MENU_BOTTOM = 2;
-const ROW_MENU_TITLE_GAP = 2;
 const ROW_MENU_DIVIDER_HEIGHT = 9;
-const ROW_PADDING_Y = 6;
-const TITLE_LINE_HEIGHT = 17;
-const SUBTEXT_LINE_HEIGHT = 15;
-const SUBTEXT_RIGHT_INSET = ROW_MENU_SIZE + 4;
-const META_RIGHT_INSET = (ROW_MENU_SIZE - ROW_MENU_ICON_SIZE) / 2;
+const CARD_GAP = 12;
+const CARD_PADDING = 12;
+const CARD_ICON_SIZE = 18;
+const CARD_MENU_SIZE = 28;
+const CARD_MENU_ICON_SIZE = 15;
+const WEB_TITLE_BALANCE =
+  Platform.OS === "web" ? ({ textWrap: "balance" } as TextStyle) : undefined;
 
 type ToolbarMenu = "group" | "sort";
+
+interface PendingOpen {
+  entry: ArtifactEntry;
+  path: string;
+  directory: string;
+}
 
 const GROUP_OPTIONS: readonly { value: ArtifactGroup; label: string }[] = [
   { value: "date", label: "Date" },
@@ -199,19 +206,6 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       zIndex: 40,
       backgroundColor: "transparent",
     },
-    rowMenuButton: {
-      position: "absolute",
-      right: compact ? 14 : 20,
-      bottom: ROW_MENU_BOTTOM,
-      width: ROW_MENU_SIZE,
-      height: ROW_MENU_SIZE,
-      borderRadius: 6,
-      alignItems: "center",
-      justifyContent: "center",
-      zIndex: 1,
-    },
-    rowMenuButtonActive: { backgroundColor: colors.surface2 },
-    rowMenuButtonPressed: { backgroundColor: colors.surface1 },
     rowMenu: {
       position: "absolute",
       width: ROW_MENU_WIDTH,
@@ -237,7 +231,6 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       color: colors.foreground,
       fontSize: compact ? 14 : 13,
       lineHeight: 18,
-      fontWeight: "500",
     },
     rowMenuDivider: {
       height: 1,
@@ -252,70 +245,69 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       gap: 4,
     },
     body: { flex: 1 },
-    wideBody: { flex: 1, flexDirection: "row", minHeight: 0 },
-    listPane: { flex: 1, minWidth: 0, borderRightWidth: 1, borderRightColor: colors.border },
-    detailPane: { flex: 1.15, minWidth: 0 },
-    listContent: { paddingVertical: 6 },
-    detailContent: { padding: compact ? 14 : 20, gap: 14 },
+    listContent: {
+      paddingHorizontal: compact ? 14 : 20,
+      paddingTop: 12,
+      paddingBottom: compact ? 24 : 32,
+    },
+    shelf: { marginBottom: compact ? 16 : 20 },
     groupHeader: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 6,
-      paddingHorizontal: compact ? 14 : 20,
-      paddingVertical: 6,
+      gap: 8,
+      paddingHorizontal: 4,
+      paddingTop: 4,
+      paddingBottom: 8,
     },
     groupLabel: {
       color: colors.foregroundMuted,
       fontSize: 12,
       lineHeight: 16,
       fontWeight: "600",
-      flexShrink: 1,
+      flex: 1,
     },
-    groupCount: { color: colors.foregroundMuted, fontSize: 11, lineHeight: 16 },
-    row: {
+    groupDetail: {
+      fontWeight: "400",
+    },
+    shelfGrid: {
       flexDirection: "row",
+      flexWrap: "wrap",
       alignItems: "flex-start",
-      gap: 8,
-      paddingLeft: compact ? 14 : 20,
-      paddingRight: compact ? 14 : 20,
-      paddingTop: ROW_PADDING_Y,
+      gap: CARD_GAP,
     },
-    rowIcon: {
-      width: 16,
-      height: TITLE_LINE_HEIGHT,
-      alignItems: "center",
-      justifyContent: "center",
+    card: {
+      position: "relative",
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 12,
+      backgroundColor: colors.surface1,
+      padding: CARD_PADDING,
+      flexGrow: 0,
+      flexShrink: 0,
     },
-    rowBody: { flex: 1, minWidth: 0, gap: 2 },
-    rowTitleLine: { flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 },
-    rowTitle: {
-      color: colors.foreground,
-      fontSize: 13,
-      lineHeight: TITLE_LINE_HEIGHT,
-      flexShrink: 1,
+    cardHovered: { backgroundColor: colors.surface2 },
+    cardMain: {
+      flexDirection: "column",
     },
-    rowMeta: {
-      marginLeft: "auto",
-      marginRight: META_RIGHT_INSET,
+    cardTopRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 4,
-      flexShrink: 0,
+      justifyContent: "space-between",
+      minHeight: 20,
     },
-    rowSubtitleWrap: { paddingRight: SUBTEXT_RIGHT_INSET },
-    rowSubtitle: {
+    cardEyebrowRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      minWidth: 0,
+      marginTop: 8,
+    },
+    cardEyebrow: {
       color: colors.foregroundMuted,
       fontSize: 11,
-      lineHeight: SUBTEXT_LINE_HEIGHT,
+      lineHeight: 16,
+      fontWeight: "600",
       flexShrink: 1,
-    },
-    rowDate: {
-      color: colors.foregroundMuted,
-      fontSize: 11,
-      lineHeight: TITLE_LINE_HEIGHT,
-      minWidth: 28,
-      textAlign: "right",
-      flexShrink: 0,
     },
     missingChip: {
       borderRadius: 999,
@@ -331,80 +323,60 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       lineHeight: 13,
       fontWeight: "600",
     },
-    detailHeader: { gap: 4 },
-    detailKindRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    detailKind: {
-      color: colors.foregroundMuted,
-      fontSize: 11,
-      lineHeight: 15,
-      fontWeight: "600",
-      textTransform: "uppercase",
-      letterSpacing: 0.4,
-    },
-    detailTitle: {
+    cardTitle: {
       color: colors.foreground,
-      fontSize: compact ? 18 : 20,
-      lineHeight: compact ? 24 : 26,
-      fontWeight: "700",
+      fontSize: 13.5,
+      lineHeight: 18,
+      fontWeight: "600",
+      marginTop: 4,
     },
-    warningCard: {
+    cardMeta: {
       flexDirection: "row",
       alignItems: "flex-start",
+      justifyContent: "space-between",
       gap: 8,
-      padding: 10,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: colors.statusWarning,
-      backgroundColor: colors.surface1,
+      marginTop: 12,
+      paddingTop: 8,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
     },
-    warningText: { color: colors.statusWarning, fontSize: 12, lineHeight: 16, flex: 1 },
-    sectionLabel: {
+    cardMetaLines: {
+      flex: 1,
+      minWidth: 0,
+      gap: 2,
+    },
+    cardMetaLocation: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      flexShrink: 1,
+      minWidth: 0,
+    },
+    cardMetaText: {
       color: colors.foregroundMuted,
       fontSize: 11,
       lineHeight: 15,
-      fontWeight: "600",
-      textTransform: "uppercase",
-      letterSpacing: 0.4,
+      flexShrink: 1,
     },
-    openActionCard: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-      padding: 14,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.surface1,
-    },
-    openActionCardPressed: { backgroundColor: colors.surface2, borderColor: colors.accent },
-    openActionCardDisabled: { opacity: 0.6 },
-    openActionIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 8,
-      backgroundColor: colors.surface2,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    openActionTitle: {
-      color: colors.foreground,
-      fontSize: 14,
-      lineHeight: 19,
-      fontWeight: "600",
-    },
-    openActionSubtitle: { color: colors.foregroundMuted, fontSize: 12, lineHeight: 16 },
-    openActionError: { color: colors.statusDanger, fontSize: 12, lineHeight: 17 },
-    metadata: { gap: 8 },
-    metaRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-    metaLabel: {
+    cardTime: {
       color: colors.foregroundMuted,
-      fontSize: 12,
-      lineHeight: 17,
-      width: 112,
+      fontSize: 11,
+      lineHeight: 15,
       flexShrink: 0,
     },
-    metaValue: { color: colors.foreground, fontSize: 12, lineHeight: 17, flex: 1, minWidth: 0 },
-    actions: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
+    cardMenuButton: {
+      position: "absolute",
+      top: 4,
+      right: 4,
+      width: CARD_MENU_SIZE,
+      height: CARD_MENU_SIZE,
+      borderRadius: 8,
+      alignItems: "center",
+      justifyContent: "center",
+      zIndex: 1,
+    },
+    cardMenuButtonActive: { backgroundColor: colors.surface2 },
+    cardMenuButtonPressed: { backgroundColor: colors.surface2 },
     button: {
       flexDirection: "row",
       alignItems: "center",
@@ -438,12 +410,6 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       textAlign: "center",
       maxWidth: 360,
     },
-    detailPlaceholder: {
-      alignItems: "center",
-      justifyContent: "center",
-      padding: compact ? 24 : 40,
-      gap: 8,
-    },
     error: { color: colors.statusDanger, fontSize: 12, lineHeight: 17, padding: 16 },
   };
 }
@@ -459,11 +425,11 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   const [entries, setEntries] = useState<ArtifactEntry[] | null>(null);
   const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set());
   const [query, setQuery] = useState("");
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [pendingOpen, setPendingOpen] = useState<PendingOpen | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [removingKey, setRemovingKey] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [group, setGroup] = useState<ArtifactGroup>("date");
+  const [group, setGroup] = useState<ArtifactGroup>("folder");
   const [sort, setSort] = useState<ArtifactSort>("newest");
   const [openMenu, setOpenMenu] = useState<ToolbarMenu | null>(null);
   const [rowMenu, setRowMenu] = useState<{ key: string; x: number; y: number } | null>(null);
@@ -583,9 +549,9 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   }, [hydrated, group, sort, settingsStatus, settingsValues, saveEpoch, flushViewSave]);
 
   useEffect(() => {
-    if (selectedKey === null || entries === null) return;
-    if (!entries.some((entry) => entry.key === selectedKey)) setSelectedKey(null);
-  }, [entries, selectedKey]);
+    if (pendingOpen === null || entries === null) return;
+    if (!entries.some((entry) => entry.key === pendingOpen.entry.key)) setPendingOpen(null);
+  }, [entries, pendingOpen]);
 
   useEffect(() => {
     if (rowMenu === null || entries === null) return;
@@ -595,14 +561,6 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   const sections = useMemo(
     () => (entries === null ? [] : groupArtifacts(entries, { group, sort, query })),
     [entries, group, sort, query],
-  );
-
-  const selectedEntry = useMemo(
-    () =>
-      selectedKey === null || entries === null
-        ? null
-        : entries.find((entry) => entry.key === selectedKey) ?? null,
-    [entries, selectedKey],
   );
 
   const rowMenuEntry = useMemo(
@@ -663,6 +621,37 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
     });
   }, []);
 
+  const openEntry = useCallback(
+    (entry: ArtifactEntry) => {
+      setOpenMenu(null);
+      setRowMenu(null);
+      if (!isFileArtifactKind(entry.kind)) {
+        if (entry.url) openUrl(entry.url);
+        return;
+      }
+      if (missing.has(entry.key)) {
+        toast.error("Nothing exists at this path right now");
+        return;
+      }
+      const path = entry.path;
+      const directory = artifactOpenDirectory(entry);
+      if (path === null || directory === null || navigation === undefined) {
+        toast.error("Couldn't open artifact");
+        return;
+      }
+      setPendingOpen({ entry, path, directory });
+    },
+    [missing, navigation, openUrl, toast],
+  );
+
+  const finishOpen = useCallback(() => setPendingOpen(null), []);
+  const failOpen = useCallback(
+    (message: string) => {
+      setPendingOpen(null);
+      toast.error(`Couldn't open artifact: ${message}`);
+    },
+    [toast],
+  );
   const closeRowMenu = useCallback(() => setRowMenu(null), []);
 
   const openRowMenu = useCallback(
@@ -693,7 +682,6 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
           (result) => {
             if (result.ok) {
               toast.show("Removed from artifacts");
-              setSelectedKey((current) => (current === entry.key ? null : current));
             } else {
               toast.error("Couldn't remove from artifacts");
             }
@@ -721,43 +709,16 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   const hasQuery = query.trim().length > 0;
   const groupLabel = GROUP_OPTIONS.find((option) => option.value === group)?.label ?? "Date";
   const sortLabel = SORT_OPTIONS.find((option) => option.value === sort)?.label ?? "Newest first";
-  const list = (
-    <ArtifactList
-      theme={theme}
-      styles={styles}
-      sections={sections}
-      missing={missing}
-      selectedKey={selectedKey}
-      collapsedGroups={collapsedGroups}
-      now={now}
-      hasQuery={hasQuery}
-      query={query}
-      onSelect={setSelectedKey}
-      rowMenuKey={rowMenu?.key ?? null}
-      onOpenMenu={openRowMenu}
-      onToggleGroup={toggleGroup}
-      onClearSearch={() => setQuery("")}
-    />
+  const horizontalPadding = compact ? 14 : 20;
+  const fallbackWidth = compact ? 390 : 960;
+  const availableWidth = Math.max(
+    240,
+    (screenSize.width || fallbackWidth) - horizontalPadding * 2,
   );
-  const detail = selectedEntry ? (
-    <ArtifactDetailPane
-      key={selectedEntry.key}
-      entry={selectedEntry}
-      missing={missing.has(selectedEntry.key)}
-      removing={removingKey === selectedEntry.key}
-      theme={theme}
-      compact={compact}
-      styles={styles}
-      navigation={navigation}
-      onCopy={copyLocation}
-      onOpenUrl={openUrl}
-      onRemove={onRemove}
-    />
-  ) : (
-    <View style={styles.detailPlaceholder}>
-      <Icon name="Bookmark" size={22} color={theme.colors.foregroundMuted} />
-      <Text style={styles.emptyText}>Select an artifact to see its details.</Text>
-    </View>
+  const columnCount = compact ? 1 : availableWidth >= 900 ? 3 : availableWidth >= 580 ? 2 : 1;
+  const cardWidth = Math.max(
+    200,
+    Math.floor((availableWidth - CARD_GAP * (columnCount - 1)) / columnCount),
   );
 
   return (
@@ -870,23 +831,25 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
           </View>
         </View>
       </View>
-      {compact ? (
-        <ScrollView style={styles.body} contentContainerStyle={styles.listContent}>
-          {list}
-          {selectedEntry ? (
-            <View style={{ borderTopWidth: 1, borderTopColor: theme.colors.border }}>
-              {detail}
-            </View>
-          ) : null}
-        </ScrollView>
-      ) : (
-        <View style={styles.wideBody}>
-          <ScrollView style={styles.listPane} contentContainerStyle={styles.listContent}>
-            {list}
-          </ScrollView>
-          <ScrollView style={styles.detailPane}>{detail}</ScrollView>
-        </View>
-      )}
+      <ScrollView style={styles.body} contentContainerStyle={styles.listContent}>
+        <ArtifactShelves
+          theme={theme}
+          styles={styles}
+          sections={sections}
+          group={group}
+          missing={missing}
+          collapsedGroups={collapsedGroups}
+          rowMenuKey={rowMenu?.key ?? null}
+          cardWidth={cardWidth}
+          now={now}
+          hasQuery={hasQuery}
+          query={query}
+          onOpen={openEntry}
+          onOpenMenu={openRowMenu}
+          onToggleGroup={toggleGroup}
+          onClearSearch={() => setQuery("")}
+        />
+      </ScrollView>
       {compact ? (
         <>
           <Modal
@@ -934,12 +897,18 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
       {!compact && rowMenu !== null && rowMenuEntry !== null ? (
         <ArtifactRowMenuLayer
           entry={rowMenuEntry}
+          missing={missing.has(rowMenuEntry.key)}
           theme={theme}
           styles={styles}
           x={rowMenu.x}
           y={rowMenu.y}
           size={screenSize}
           removing={removingKey === rowMenuEntry.key}
+          onOpen={() => {
+            const entry = rowMenuEntry;
+            setRowMenu(null);
+            openEntry(entry);
+          }}
           onCopy={() => {
             const entry = rowMenuEntry;
             setRowMenu(null);
@@ -965,9 +934,15 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
             {rowMenuEntry !== null ? (
               <ArtifactRowMenuItems
                 entry={rowMenuEntry}
+                missing={missing.has(rowMenuEntry.key)}
                 theme={theme}
                 styles={styles}
                 removing={removingKey === rowMenuEntry.key}
+                onOpen={() => {
+                  const entry = rowMenuEntry;
+                  setRowMenu(null);
+                  openEntry(entry);
+                }}
                 onCopy={() => {
                   const entry = rowMenuEntry;
                   setRowMenu(null);
@@ -982,6 +957,14 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
             ) : null}
           </Modal.Content>
         </Modal>
+      ) : null}
+      {pendingOpen !== null && navigation !== undefined ? (
+        <ArtifactOpenRunner
+          request={pendingOpen}
+          navigation={navigation}
+          onDone={finishOpen}
+          onError={failOpen}
+        />
       ) : null}
     </View>
   );
@@ -1032,18 +1015,40 @@ function OptionMenu<Value extends string>({
   );
 }
 
-function ArtifactList({
+function shelfIconName(group: ArtifactGroup, label: string) {
+  if (group === "date") return "Calendar";
+  if (group === "folder" && label === ARTIFACT_LINKS_GROUP) return "Link";
+  if (group === "workspace" && label === ARTIFACT_NO_WORKSPACE_GROUP) return "Link";
+  return "Folder";
+}
+
+function shelfGroupParts(section: ArtifactGroupSection) {
+  if (section.folder) {
+    return {
+      label: section.folder.name,
+      detail: section.folder.parent ? ` in ${section.folder.parent}` : null,
+    };
+  }
+  const project = section.project;
+  if (!project) return { label: section.label, detail: null };
+  const suffix = ` · ${project}`;
+  if (!section.label.endsWith(suffix)) return { label: section.label, detail: null };
+  return { label: section.label.slice(0, -suffix.length), detail: suffix };
+}
+
+function ArtifactShelves({
   theme,
   styles,
   sections,
+  group,
   missing,
-  selectedKey,
-  rowMenuKey,
   collapsedGroups,
+  rowMenuKey,
+  cardWidth,
   now,
   hasQuery,
   query,
-  onSelect,
+  onOpen,
   onOpenMenu,
   onToggleGroup,
   onClearSearch,
@@ -1051,14 +1056,15 @@ function ArtifactList({
   theme: PluginTheme;
   styles: Record<string, TextStyle>;
   sections: ArtifactGroupSection[];
+  group: ArtifactGroup;
   missing: ReadonlySet<string>;
-  selectedKey: string | null;
-  rowMenuKey: string | null;
   collapsedGroups: ReadonlySet<string>;
+  rowMenuKey: string | null;
+  cardWidth: number;
   now: number;
   hasQuery: boolean;
   query: string;
-  onSelect: (key: string) => void;
+  onOpen: (entry: ArtifactEntry) => void;
   onOpenMenu: (key: string, clientX: number, clientY: number) => void;
   onToggleGroup: (id: string) => void;
   onClearSearch: () => void;
@@ -1097,8 +1103,9 @@ function ArtifactList({
     <View>
       {sections.map((section) => {
         const collapsed = collapsedGroups.has(section.id);
+        const { label, detail } = shelfGroupParts(section);
         return (
-          <View key={section.id}>
+          <View key={section.id} style={styles.shelf}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`${collapsed ? "Expand" : "Collapse"} ${section.label}`}
@@ -1107,33 +1114,41 @@ function ArtifactList({
               style={styles.groupHeader}
             >
               <Icon
-                name={collapsed ? "ChevronRight" : "ChevronDown"}
-                size={16}
+                name={shelfIconName(group, section.label)}
+                size={15}
                 color={theme.colors.foregroundMuted}
               />
               <Text numberOfLines={1} style={styles.groupLabel}>
-                {section.label}
+                {label}
+                {detail ? <Text style={styles.groupDetail}>{detail}</Text> : null}
               </Text>
-              <Text style={styles.groupCount}>{section.entries.length}</Text>
+              <Icon
+                name={collapsed ? "ChevronDown" : "ChevronUp"}
+                size={16}
+                color={theme.colors.foregroundMuted}
+              />
             </Pressable>
-            {collapsed
-              ? null
-              : section.entries.map((entry) => (
-                  <ArtifactRow
+            {collapsed ? null : (
+              <View style={styles.shelfGrid}>
+                {section.entries.map((entry) => (
+                  <ArtifactCard
                     key={entry.key}
                     entry={entry}
+                    group={group}
                     missing={missing.has(entry.key)}
-                    selected={selectedKey === entry.key}
+                    width={cardWidth}
                     menuOpen={rowMenuKey === entry.key}
                     now={now}
                     theme={theme}
                     styles={styles}
-                    onSelect={() => onSelect(entry.key)}
+                    onOpen={() => onOpen(entry)}
                     onOpenMenu={(clientX, clientY) =>
                       onOpenMenu(entry.key, clientX, clientY)
                     }
                   />
                 ))}
+              </View>
+            )}
           </View>
         );
       })}
@@ -1141,86 +1156,114 @@ function ArtifactList({
   );
 }
 
-function ArtifactRow({
+function ArtifactCard({
   entry,
+  group,
   missing,
-  selected,
+  width,
   menuOpen,
   now,
   theme,
   styles,
-  onSelect,
+  onOpen,
   onOpenMenu,
 }: {
   entry: ArtifactEntry;
+  group: ArtifactGroup;
   missing: boolean;
-  selected: boolean;
+  width: number;
   menuOpen: boolean;
   now: number;
   theme: PluginTheme;
   styles: Record<string, TextStyle>;
-  onSelect: () => void;
+  onOpen: () => void;
   onOpenMenu: (clientX: number, clientY: number) => void;
 }) {
   const { ref, hovered } = useHover();
   const menuButtonRef = useRef<View | null>(null);
+  const fileKind = isFileArtifactKind(entry.kind);
   const dateLabel = formatRelativeTime(entry.addedAt, now);
-  const subtitle = isFileArtifactKind(entry.kind)
-    ? entry.folder ?? entry.path ?? ""
-    : entry.origin.workspaceId
-      ? artifactWorkspaceGroup(entry.origin)
-      : entry.url ?? "";
-  const hasSubtitle = Boolean(subtitle);
-  const contentHeight = TITLE_LINE_HEIGHT + (hasSubtitle ? SUBTEXT_LINE_HEIGHT : 0);
-  const minRowHeight =
-    ROW_PADDING_Y + TITLE_LINE_HEIGHT + ROW_MENU_TITLE_GAP + ROW_MENU_SIZE + ROW_MENU_BOTTOM;
-  const paddingBottom = Math.max(ROW_PADDING_Y, minRowHeight - ROW_PADDING_Y - contentHeight);
+  const workspaceText = entry.origin.workspaceName?.trim() || "";
+  const projectText = entry.origin.projectName?.trim() || workspaceText;
+  let metaText = projectText;
+  let metaIcon: "folder" | "briefcase" | null = projectText ? "briefcase" : null;
+  let secondaryText = "";
+  if (fileKind) {
+    if (group === "folder") {
+      metaText = workspaceText;
+      metaIcon = workspaceText ? "briefcase" : null;
+    } else {
+      metaText = entry.folder ?? "";
+      metaIcon = metaText ? "folder" : null;
+      if (group === "date") secondaryText = workspaceText;
+    }
+  } else if (!projectText) {
+    metaText = artifactSourceLabel(entry);
+    metaIcon = null;
+  }
+  const showFolderIcon = metaIcon === "folder";
+  const showBriefcaseIcon = metaIcon === "briefcase";
   const lit = hovered || menuOpen;
   return (
     <View
       ref={ref}
-      style={{
-        position: "relative",
-        backgroundColor: selected
-          ? theme.colors.surface2
-          : hovered
-            ? theme.colors.surface1
-            : "transparent",
-      }}
+      style={[styles.card, hovered && styles.cardHovered, { width }]}
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Select ${entry.title}`}
-        accessibilityState={{ selected }}
-        onPress={onSelect}
-        style={[styles.row, { paddingBottom }]}
+        accessibilityLabel={`Open ${entry.title}`}
+        onPress={onOpen}
+        style={({ pressed }) => [styles.cardMain, pressed && { opacity: 0.7 }]}
       >
-        <View style={styles.rowIcon}>
-          <Icon name={KIND_ICONS[entry.kind]} size={15} color={theme.colors.foregroundMuted} />
+        <View style={styles.cardTopRow}>
+          <Icon
+            name={missing ? "AlertTriangle" : KIND_ICONS[entry.kind]}
+            size={CARD_ICON_SIZE}
+            color={missing ? theme.colors.statusWarning : theme.colors.foregroundMuted}
+          />
         </View>
-        <View style={styles.rowBody}>
-          <View style={styles.rowTitleLine}>
-            <Text numberOfLines={1} style={styles.rowTitle}>
-              {entry.title}
-            </Text>
-            {missing || dateLabel ? (
-              <View style={styles.rowMeta}>
-                {missing ? (
-                  <View style={styles.missingChip}>
-                    <Text style={styles.missingChipText}>Missing</Text>
-                  </View>
+        <View style={styles.cardEyebrowRow}>
+          <Text numberOfLines={1} style={styles.cardEyebrow}>
+            {artifactSourceLabel(entry)}
+          </Text>
+          {missing ? (
+            <View style={styles.missingChip}>
+              <Text style={styles.missingChipText}>Missing</Text>
+            </View>
+          ) : null}
+        </View>
+        <Text
+          numberOfLines={2}
+          style={[styles.cardTitle, WEB_TITLE_BALANCE]}
+          textBreakStrategy="balanced"
+        >
+          {entry.title}
+        </Text>
+        <View style={styles.cardMeta}>
+          <View style={styles.cardMetaLines}>
+            {metaText ? (
+              <View style={styles.cardMetaLocation}>
+                {showFolderIcon ? (
+                  <Icon name="Folder" size={12} color={theme.colors.foregroundMuted} />
                 ) : null}
-                {dateLabel ? <Text style={styles.rowDate}>{dateLabel}</Text> : null}
+                {showBriefcaseIcon ? (
+                  <Icon name="Briefcase" size={12} color={theme.colors.foregroundMuted} />
+                ) : null}
+                <Text numberOfLines={1} style={styles.cardMetaText}>
+                  {metaText}
+                </Text>
+              </View>
+            ) : null}
+            {secondaryText ? (
+              <View style={styles.cardMetaLocation}>
+                <Icon name="Briefcase" size={12} color={theme.colors.foregroundMuted} />
+                <Text numberOfLines={1} style={styles.cardMetaText}>
+                  {secondaryText}
+                </Text>
               </View>
             ) : null}
           </View>
-          {subtitle ? (
-            <View style={styles.rowSubtitleWrap}>
-              <Text numberOfLines={1} style={styles.rowSubtitle}>
-                {subtitle}
-              </Text>
-            </View>
-          ) : null}
+          {dateLabel ? <Text style={styles.cardTime}>{dateLabel}</Text> : null}
         </View>
       </Pressable>
       <Pressable
@@ -1241,14 +1284,14 @@ function ArtifactRow({
           onOpenMenu(event.nativeEvent.pageX, event.nativeEvent.pageY);
         }}
         style={({ pressed }) => [
-          styles.rowMenuButton,
-          lit && styles.rowMenuButtonActive,
-          pressed && styles.rowMenuButtonPressed,
+          styles.cardMenuButton,
+          lit && styles.cardMenuButtonActive,
+          pressed && styles.cardMenuButtonPressed,
         ]}
       >
         <Icon
           name="MoreHorizontal"
-          size={ROW_MENU_ICON_SIZE}
+          size={CARD_MENU_ICON_SIZE}
           color={lit ? theme.colors.foreground : theme.colors.foregroundMuted}
         />
       </Pressable>
@@ -1258,22 +1301,32 @@ function ArtifactRow({
 
 function ArtifactRowMenuItems({
   entry,
+  missing,
   theme,
   styles,
   removing,
+  onOpen,
   onCopy,
   onRemove,
 }: {
   entry: ArtifactEntry;
+  missing: boolean;
   theme: PluginTheme;
   styles: Record<string, TextStyle>;
   removing: boolean;
+  onOpen: () => void;
   onCopy: () => void;
   onRemove: () => void;
 }) {
   const fileKind = isFileArtifactKind(entry.kind);
   return (
     <>
+      {missing ? null : (
+        <>
+          <ArtifactOpenMenuItem entry={entry} theme={theme} styles={styles} onPress={onOpen} />
+          <View style={styles.rowMenuDivider} />
+        </>
+      )}
       <Pressable
         accessibilityRole="menuitem"
         accessibilityLabel={fileKind ? "Copy path" : "Copy URL"}
@@ -1291,6 +1344,83 @@ function ArtifactRowMenuItems({
         onPress={onRemove}
       />
     </>
+  );
+}
+
+function ArtifactOpenMenuItem({
+  entry,
+  theme,
+  styles,
+  onPress,
+}: {
+  entry: ArtifactEntry;
+  theme: PluginTheme;
+  styles: Record<string, TextStyle>;
+  onPress: () => void;
+}) {
+  if (!isFileArtifactKind(entry.kind)) {
+    return (
+      <OpenMenuItem label="Open in browser" theme={theme} styles={styles} onPress={onPress} />
+    );
+  }
+  const workspaceId = entry.origin.workspaceId;
+  if (workspaceId === null) {
+    return (
+      <OpenMenuItem
+        label="Open in new workspace"
+        theme={theme}
+        styles={styles}
+        onPress={onPress}
+      />
+    );
+  }
+  return (
+    <WorkspaceOpenMenuItem
+      workspaceId={workspaceId}
+      theme={theme}
+      styles={styles}
+      onPress={onPress}
+    />
+  );
+}
+
+function WorkspaceOpenMenuItem({
+  workspaceId,
+  theme,
+  styles,
+  onPress,
+}: {
+  workspaceId: string;
+  theme: PluginTheme;
+  styles: Record<string, TextStyle>;
+  onPress: () => void;
+}) {
+  const workspace = useWorkspace(workspaceId);
+  const label = workspace === null ? "Open in new workspace" : "Open in workspace";
+  return <OpenMenuItem label={label} theme={theme} styles={styles} onPress={onPress} />;
+}
+
+function OpenMenuItem({
+  label,
+  theme,
+  styles,
+  onPress,
+}: {
+  label: string;
+  theme: PluginTheme;
+  styles: Record<string, TextStyle>;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="menuitem"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.rowMenuItem, pressed && styles.rowMenuItemPressed]}
+    >
+      <Icon name="ExternalLink" size={14} color={theme.colors.foreground} />
+      <Text style={styles.rowMenuItemText}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -1329,29 +1459,37 @@ function RemoveArtifactMenuItem({
 
 function ArtifactRowMenuLayer({
   entry,
+  missing,
   theme,
   styles,
   x,
   y,
   size,
   removing,
+  onOpen,
   onCopy,
   onRemove,
   onClose,
 }: {
   entry: ArtifactEntry;
+  missing: boolean;
   theme: PluginTheme;
   styles: Record<string, TextStyle>;
   x: number;
   y: number;
   size: { width: number; height: number };
   removing: boolean;
+  onOpen: () => void;
   onCopy: () => void;
   onRemove: () => void;
   onClose: () => void;
 }) {
+  const itemCount = missing ? 2 : 3;
+  const dividerCount = missing ? 1 : 2;
   const height =
-    ROW_MENU_ITEM_HEIGHT * 2 + ROW_MENU_DIVIDER_HEIGHT + ROW_MENU_PADDING * 2;
+    ROW_MENU_ITEM_HEIGHT * itemCount +
+    ROW_MENU_DIVIDER_HEIGHT * dividerCount +
+    ROW_MENU_PADDING * 2;
   const left = Math.max(6, Math.min(x, size.width - ROW_MENU_WIDTH - 6));
   const top = Math.max(6, Math.min(y, size.height - height - 6));
   return (
@@ -1369,388 +1507,16 @@ function ArtifactRowMenuLayer({
       >
         <ArtifactRowMenuItems
           entry={entry}
+          missing={missing}
           theme={theme}
           styles={styles}
           removing={removing}
+          onOpen={onOpen}
           onCopy={onCopy}
           onRemove={onRemove}
         />
       </View>
     </>
-  );
-}
-
-function ArtifactDetailPane({
-  entry,
-  missing,
-  removing,
-  theme,
-  compact,
-  styles,
-  navigation,
-  onCopy,
-  onOpenUrl,
-  onRemove,
-}: {
-  entry: ArtifactEntry;
-  missing: boolean;
-  removing: boolean;
-  theme: PluginTheme;
-  compact: boolean;
-  styles: Record<string, TextStyle>;
-  navigation?: PluginScreenProps["navigation"];
-  onCopy: (entry: ArtifactEntry) => void;
-  onOpenUrl: (url: string) => void;
-  onRemove: (entry: ArtifactEntry) => void;
-}) {
-  const fileKind = isFileArtifactKind(entry.kind);
-  const location = artifactLocation(entry);
-  const path = entry.path;
-  const url = entry.url;
-  const workspaceId = entry.origin.workspaceId;
-  const addedTime = Date.parse(entry.addedAt);
-  const addedAtLabel = Number.isNaN(addedTime)
-    ? entry.addedAt
-    : new Date(addedTime).toLocaleString(undefined, {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      });
-  const workspaceText = !entry.origin.workspaceId
-    ? "No workspace"
-    : entry.origin.workspaceName?.trim() || "Workspace";
-  const projectParts = [entry.origin.projectName?.trim(), entry.origin.branch?.trim()].filter(
-    (part): part is string => Boolean(part),
-  );
-  const projectBranch = projectParts.length > 0 ? projectParts.join(" · ") : "—";
-
-  return (
-    <View style={styles.detailContent}>
-      <View style={styles.detailHeader}>
-        <View style={styles.detailKindRow}>
-          <Icon name={KIND_ICONS[entry.kind]} size={14} color={theme.colors.foregroundMuted} />
-          <Text style={styles.detailKind}>{KIND_LABELS[entry.kind]}</Text>
-        </View>
-        <Text style={styles.detailTitle}>{entry.title}</Text>
-      </View>
-
-      {missing ? (
-        <View style={styles.warningCard}>
-          <Icon name="AlertTriangle" size={15} color={theme.colors.statusWarning} />
-          <Text style={styles.warningText}>
-            This file is missing from disk. The catalog entry is kept until you remove it.
-          </Text>
-        </View>
-      ) : null}
-
-      {fileKind ? (
-        <FileOpenSection
-          entry={entry}
-          missing={missing}
-          path={path}
-          workspaceId={workspaceId}
-          navigation={navigation}
-          theme={theme}
-          styles={styles}
-        />
-      ) : null}
-
-      <View style={{ gap: 8 }}>
-        <Text style={styles.sectionLabel}>Details</Text>
-        <View style={styles.metadata}>
-          <MetadataRow
-            styles={styles}
-            label={fileKind ? "Path" : "URL"}
-            value={location || "—"}
-          />
-          <MetadataRow
-            styles={styles}
-            label={fileKind ? "Folder" : "Reference"}
-            value={fileKind ? entry.folder ?? "—" : KIND_LABELS[entry.kind]}
-          />
-          <MetadataRow styles={styles} label="Workspace" value={workspaceText} />
-          <MetadataRow
-            styles={styles}
-            label="Project / branch"
-            value={projectBranch}
-          />
-          <MetadataRow
-            styles={styles}
-            label="Added to artifacts"
-            value={addedAtLabel}
-          />
-        </View>
-      </View>
-
-      <View style={styles.actions}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={fileKind ? "Copy path" : "Copy URL"}
-          onPress={() => onCopy(entry)}
-          style={styles.button}
-        >
-          <Icon name="Copy" size={14} color={theme.colors.foreground} />
-          <Text style={styles.buttonText}>{fileKind ? "Copy path" : "Copy URL"}</Text>
-        </Pressable>
-        {!fileKind && url !== null ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open in default browser"
-            onPress={() => onOpenUrl(url)}
-            style={styles.button}
-          >
-            <Icon name="ExternalLink" size={14} color={theme.colors.foreground} />
-            <Text style={styles.buttonText}>Open in default browser</Text>
-          </Pressable>
-        ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Remove from artifacts"
-          accessibilityState={{ disabled: removing }}
-          disabled={removing}
-          onPress={() => onRemove(entry)}
-          style={[styles.button, removing && styles.disabledButton]}
-        >
-          <Icon name="Trash2" size={14} color={theme.colors.foreground} />
-          <Text style={styles.buttonText}>
-            {removing ? "Removing…" : "Remove from artifacts"}
-          </Text>
-        </Pressable>
-      </View>
-    </View>
-  );
-}
-
-function MetadataRow({
-  styles,
-  label,
-  value,
-}: {
-  styles: Record<string, TextStyle>;
-  label: string;
-  value: string;
-}) {
-  return (
-    <View style={styles.metaRow}>
-      <Text style={styles.metaLabel}>{label}</Text>
-      <Text selectable style={styles.metaValue}>
-        {value}
-      </Text>
-    </View>
-  );
-}
-
-function FileOpenSection({
-  entry,
-  missing,
-  path,
-  workspaceId,
-  navigation,
-  theme,
-  styles,
-}: {
-  entry: ArtifactEntry;
-  missing: boolean;
-  path: string | null;
-  workspaceId: string | null;
-  navigation?: PluginScreenProps["navigation"];
-  theme: PluginTheme;
-  styles: Record<string, TextStyle>;
-}) {
-  if (missing || path === null || navigation === undefined) return null;
-  if (workspaceId !== null) {
-    return (
-      <OriginatedFileOpenSection
-        entry={entry}
-        path={path}
-        workspaceId={workspaceId}
-        navigation={navigation}
-        theme={theme}
-        styles={styles}
-      />
-    );
-  }
-  return (
-    <NewWorkspaceOpenSection
-      entry={entry}
-      path={path}
-      navigation={navigation}
-      theme={theme}
-      styles={styles}
-    />
-  );
-}
-
-function OriginatedFileOpenSection({
-  entry,
-  path,
-  workspaceId,
-  navigation,
-  theme,
-  styles,
-}: {
-  entry: ArtifactEntry;
-  path: string;
-  workspaceId: string;
-  navigation: NonNullable<PluginScreenProps["navigation"]>;
-  theme: PluginTheme;
-  styles: Record<string, TextStyle>;
-}) {
-  const workspace = useWorkspace(workspaceId);
-  if (workspace === null) {
-    return (
-      <NewWorkspaceOpenSection
-        entry={entry}
-        path={path}
-        navigation={navigation}
-        theme={theme}
-        styles={styles}
-      />
-    );
-  }
-  return (
-    <LiveWorkspaceOpenCard
-      path={path}
-      workspaceId={workspaceId}
-      navigation={navigation}
-      theme={theme}
-      styles={styles}
-    />
-  );
-}
-
-function LiveWorkspaceOpenCard({
-  path,
-  workspaceId,
-  navigation,
-  theme,
-  styles,
-}: {
-  path: string;
-  workspaceId: string;
-  navigation: NonNullable<PluginScreenProps["navigation"]>;
-  theme: PluginTheme;
-  styles: Record<string, TextStyle>;
-}) {
-  const workspaceLayout = useWorkspaceLayout(workspaceId);
-  const [opening, setOpening] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const open = () => {
-    if (opening) return;
-    setOpening(true);
-    setError(null);
-    try {
-      workspaceLayout.open({ panelId: "paseo/file", params: { path } });
-      navigation.openWorkspace({ workspaceId });
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setOpening(false);
-    }
-  };
-  return (
-    <OpenActionCard
-      label={opening ? "Opening…" : "Open in Paseo"}
-      subtitle="Open this file in its origin workspace"
-      disabled={opening}
-      onPress={open}
-      error={error}
-      errorPrefix="Couldn't open in Paseo"
-      theme={theme}
-      styles={styles}
-    />
-  );
-}
-
-function NewWorkspaceOpenSection({
-  entry,
-  path,
-  navigation,
-  theme,
-  styles,
-}: {
-  entry: ArtifactEntry;
-  path: string;
-  navigation: NonNullable<PluginScreenProps["navigation"]>;
-  theme: PluginTheme;
-  styles: Record<string, TextStyle>;
-}) {
-  const paseo = usePaseo();
-  const directory = artifactOpenDirectory(entry);
-  const [opening, setOpening] = useState(false);
-  const [pendingWorkspaceId, setPendingWorkspaceId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const mountedRef = useRef(true);
-  const inFlightRef = useRef(false);
-  const requestRef = useRef(0);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  if (directory === null) return null;
-
-  const openInNewWorkspace = () => {
-    if (inFlightRef.current || opening || pendingWorkspaceId !== null) return;
-    inFlightRef.current = true;
-    const request = ++requestRef.current;
-    setOpening(true);
-    setError(null);
-    void Promise.resolve()
-      .then(() => paseo.workspaces.open({ cwd: directory }))
-      .then(
-        (handle) => {
-          if (!mountedRef.current || request !== requestRef.current) return;
-          setPendingWorkspaceId(handle.id);
-        },
-        (reason) => {
-          if (!mountedRef.current || request !== requestRef.current) return;
-          inFlightRef.current = false;
-          setOpening(false);
-          setError(reason instanceof Error ? reason.message : String(reason));
-        },
-      );
-  };
-
-  const finish = (message: string | null) => {
-    if (!mountedRef.current) return;
-    inFlightRef.current = false;
-    setOpening(false);
-    setPendingWorkspaceId(null);
-    setError(message);
-  };
-
-  return (
-    <View>
-      <OpenActionCard
-        label={opening ? "Opening…" : "Open in new workspace"}
-        subtitle={
-          opening
-            ? "Preparing a workspace for this file's folder…"
-            : "Open this file in a new workspace"
-        }
-        disabled={opening}
-        onPress={openInNewWorkspace}
-        error={error}
-        errorPrefix="Couldn't open in a new workspace"
-        theme={theme}
-        styles={styles}
-      />
-      {pendingWorkspaceId !== null ? (
-        <OpenInNewWorkspace
-          workspaceId={pendingWorkspaceId}
-          path={path}
-          navigation={navigation}
-          onOpened={() => finish(null)}
-          onError={(message) => finish(message)}
-        />
-      ) : null}
-    </View>
   );
 }
 
@@ -1813,53 +1579,131 @@ function OpenInExistingWorkspace({
   return null;
 }
 
-function OpenActionCard({
-  label,
-  subtitle,
-  disabled,
-  onPress,
-  error,
-  errorPrefix,
-  theme,
-  styles,
+function ArtifactOpenRunner({
+  request,
+  navigation,
+  onDone,
+  onError,
 }: {
-  label: string;
-  subtitle: string;
-  disabled: boolean;
-  onPress: () => void;
-  error: string | null;
-  errorPrefix: string;
-  theme: PluginTheme;
-  styles: Record<string, TextStyle>;
+  request: PendingOpen;
+  navigation: NonNullable<PluginScreenProps["navigation"]>;
+  onDone: () => void;
+  onError: (message: string) => void;
 }) {
+  const workspaceId = request.entry.origin.workspaceId;
+  if (workspaceId !== null) {
+    return (
+      <OriginatedOpenRunner
+        workspaceId={workspaceId}
+        path={request.path}
+        directory={request.directory}
+        navigation={navigation}
+        onDone={onDone}
+        onError={onError}
+      />
+    );
+  }
   return (
-    <View style={{ gap: 6 }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityState={{ disabled }}
-        disabled={disabled}
-        onPress={onPress}
-        style={({ pressed }) => [
-          styles.openActionCard,
-          pressed && styles.openActionCardPressed,
-          disabled && styles.openActionCardDisabled,
-        ]}
-      >
-        <View style={styles.openActionIcon}>
-          <Icon name="FolderOpen" size={20} color={theme.colors.foreground} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text style={styles.openActionTitle}>{label}</Text>
-          <Text style={styles.openActionSubtitle}>{subtitle}</Text>
-        </View>
-        <Icon name="ChevronRight" size={16} color={theme.colors.foregroundMuted} />
-      </Pressable>
-      {error !== null ? (
-        <Text style={styles.openActionError}>
-          {errorPrefix}: {error}
-        </Text>
-      ) : null}
-    </View>
+    <NewWorkspaceOpenRunner
+      path={request.path}
+      directory={request.directory}
+      navigation={navigation}
+      onDone={onDone}
+      onError={onError}
+    />
+  );
+}
+
+function OriginatedOpenRunner({
+  workspaceId,
+  path,
+  directory,
+  navigation,
+  onDone,
+  onError,
+}: {
+  workspaceId: string;
+  path: string;
+  directory: string;
+  navigation: NonNullable<PluginScreenProps["navigation"]>;
+  onDone: () => void;
+  onError: (message: string) => void;
+}) {
+  const workspace = useWorkspace(workspaceId);
+  if (workspace === null) {
+    return (
+      <NewWorkspaceOpenRunner
+        path={path}
+        directory={directory}
+        navigation={navigation}
+        onDone={onDone}
+        onError={onError}
+      />
+    );
+  }
+  return (
+    <OpenInExistingWorkspace
+      workspaceId={workspaceId}
+      path={path}
+      navigation={navigation}
+      onOpened={onDone}
+      onError={onError}
+    />
+  );
+}
+
+function NewWorkspaceOpenRunner({
+  path,
+  directory,
+  navigation,
+  onDone,
+  onError,
+}: {
+  path: string;
+  directory: string;
+  navigation: NonNullable<PluginScreenProps["navigation"]>;
+  onDone: () => void;
+  onError: (message: string) => void;
+}) {
+  const paseo = usePaseo();
+  const [pendingWorkspaceId, setPendingWorkspaceId] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const startedRef = useRef(false);
+  const callbacksRef = useRef({ onDone, onError });
+  callbacksRef.current = { onDone, onError };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (startedRef.current) return;
+    startedRef.current = true;
+    void Promise.resolve()
+      .then(() => paseo.workspaces.open({ cwd: directory }))
+      .then(
+        (handle) => {
+          if (!mountedRef.current) return;
+          setPendingWorkspaceId(handle.id);
+        },
+        (reason) => {
+          if (!mountedRef.current) return;
+          callbacksRef.current.onError(reason instanceof Error ? reason.message : String(reason));
+        },
+      );
+  }, [directory, paseo]);
+
+  if (pendingWorkspaceId === null) return null;
+  return (
+    <OpenInNewWorkspace
+      workspaceId={pendingWorkspaceId}
+      path={path}
+      navigation={navigation}
+      onOpened={() => callbacksRef.current.onDone()}
+      onError={(message) => callbacksRef.current.onError(message)}
+    />
   );
 }
