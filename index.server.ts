@@ -1,9 +1,7 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { ArtifactsStore } from "./server/artifacts-store";
-import { readArtifact } from "./server/artifacts-content";
 import { SideboardIndexRegistry } from "./server/sideboard-index";
 import {
-  artifactRead,
   artifactRemove,
   artifactSave,
   artifactsCheck,
@@ -59,12 +57,6 @@ export default function contribute(server: PluginServerContext) {
   server.handle(artifactRemove, ({ key }) => artifacts.remove(key));
 
   server.handle(artifactsCheck, async () => ({ missing: await artifacts.checkMissing() }));
-
-  server.handle(artifactRead, async ({ key }) => {
-    const entry = artifacts.snapshot().find((item) => item.key === key);
-    if (!entry) return { ok: false as const, error: "Artifact is not in the catalog" };
-    return readArtifact(entry);
-  });
 
   const removeHook = server.addHook("agent.turn.after", async (event, context) => {
     try {

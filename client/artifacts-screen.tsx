@@ -2,6 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import {
   openExternalUrl,
+  usePaseo,
   useRpc,
   useSettings,
   useSubscription,
@@ -18,24 +19,16 @@ import {
   useToast,
 } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Image,
-  Platform,
-  Pressable,
-  Text,
-  View,
-  type ImageStyle,
-  type TextStyle,
-} from "react-native";
+import { Platform, Pressable, Text, View, type TextStyle } from "react-native";
 import {
   artifactLocation,
+  artifactOpenDirectory,
   artifactWorkspaceGroup,
   groupArtifacts,
   isFileArtifactKind,
   type ArtifactGroupSection,
 } from "../shared/artifacts";
 import {
-  artifactRead,
   artifactRemove,
   artifactsCheck,
   artifactsWatch,
@@ -53,6 +46,16 @@ const WATCH_INPUT = {};
 const ROW_MENU_WIDTH = 208;
 const ROW_MENU_ITEM_HEIGHT = 36;
 const ROW_MENU_PADDING = 4;
+const ROW_MENU_SIZE = 28;
+const ROW_MENU_ICON_SIZE = 15;
+const ROW_MENU_BOTTOM = 2;
+const ROW_MENU_TITLE_GAP = 2;
+const ROW_MENU_DIVIDER_HEIGHT = 9;
+const ROW_PADDING_Y = 6;
+const TITLE_LINE_HEIGHT = 17;
+const SUBTEXT_LINE_HEIGHT = 15;
+const SUBTEXT_RIGHT_INSET = ROW_MENU_SIZE + 4;
+const META_RIGHT_INSET = (ROW_MENU_SIZE - ROW_MENU_ICON_SIZE) / 2;
 
 type ToolbarMenu = "group" | "sort";
 
@@ -83,23 +86,6 @@ const KIND_ICONS: Readonly<Record<ArtifactKind, string>> = {
   ticket: "CircleDot",
   link: "Link",
 };
-
-const MONO_FONT = Platform.select({
-  ios: "Menlo",
-  android: "monospace",
-  default: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-});
-
-type PreviewReady =
-  | { ok: true; kind: "text"; text: string; truncated: boolean }
-  | { ok: true; kind: "image"; dataUrl: string };
-
-type PreviewState =
-  | { status: "idle" }
-  | { status: "loading" }
-  | { status: "placeholder" }
-  | { status: "ready"; result: PreviewReady }
-  | { status: "error"; error: string };
 
 function createStyles(theme: PluginTheme, compact: boolean): Record<string, TextStyle> {
   const colors = theme.colors;
@@ -215,10 +201,10 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
     },
     rowMenuButton: {
       position: "absolute",
-      right: compact ? 8 : 14,
-      top: 5,
-      width: 28,
-      height: 28,
+      right: compact ? 14 : 20,
+      bottom: ROW_MENU_BOTTOM,
+      width: ROW_MENU_SIZE,
+      height: ROW_MENU_SIZE,
       borderRadius: 6,
       alignItems: "center",
       justifyContent: "center",
@@ -248,10 +234,22 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
     },
     rowMenuItemPressed: { backgroundColor: colors.surface2 },
     rowMenuItemText: {
+      color: colors.foreground,
+      fontSize: compact ? 14 : 13,
+      lineHeight: 18,
+      fontWeight: "500",
+    },
+    rowMenuItemDangerText: {
       color: colors.statusDanger,
       fontSize: compact ? 14 : 13,
       lineHeight: 18,
       fontWeight: "500",
+    },
+    rowMenuDivider: {
+      height: 1,
+      marginVertical: 4,
+      marginHorizontal: 4,
+      backgroundColor: colors.border,
     },
     modalSheetContent: {
       paddingHorizontal: 8,
@@ -285,20 +283,46 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       alignItems: "flex-start",
       gap: 8,
       paddingLeft: compact ? 14 : 20,
-      paddingRight: compact ? 44 : 48,
-      paddingVertical: 8,
+      paddingRight: compact ? 14 : 20,
+      paddingTop: ROW_PADDING_Y,
     },
-    rowIcon: { width: 16, height: 18, alignItems: "center", justifyContent: "center" },
+    rowIcon: {
+      width: 16,
+      height: TITLE_LINE_HEIGHT,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     rowBody: { flex: 1, minWidth: 0, gap: 2 },
-    rowTitleLine: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
-    rowTitle: { color: colors.foreground, fontSize: 13, lineHeight: 17, flexShrink: 1 },
+    rowTitleLine: { flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 },
+    rowTitle: {
+      color: colors.foreground,
+      fontSize: 13,
+      lineHeight: TITLE_LINE_HEIGHT,
+      flexShrink: 1,
+    },
+    rowMeta: {
+      marginLeft: "auto",
+      marginRight: META_RIGHT_INSET,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      flexShrink: 0,
+    },
+    rowSubtitleWrap: { paddingRight: SUBTEXT_RIGHT_INSET },
     rowSubtitle: {
       color: colors.foregroundMuted,
       fontSize: 11,
-      lineHeight: 15,
+      lineHeight: SUBTEXT_LINE_HEIGHT,
       flexShrink: 1,
     },
-    rowDate: { color: colors.foregroundMuted, fontSize: 11, lineHeight: 15, flexShrink: 0 },
+    rowDate: {
+      color: colors.foregroundMuted,
+      fontSize: 11,
+      lineHeight: TITLE_LINE_HEIGHT,
+      minWidth: 28,
+      textAlign: "right",
+      flexShrink: 0,
+    },
     missingChip: {
       borderRadius: 999,
       borderWidth: 1,
@@ -348,62 +372,34 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       textTransform: "uppercase",
       letterSpacing: 0.4,
     },
-    sectionHeader: {
+    openActionCard: {
       flexDirection: "row",
       alignItems: "center",
-      justifyContent: "space-between",
-      gap: 8,
-    },
-    previewOpenButton: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 5,
-      borderRadius: 6,
+      gap: 12,
+      padding: 14,
+      borderRadius: 10,
       borderWidth: 1,
       borderColor: colors.border,
       backgroundColor: colors.surface1,
-      paddingHorizontal: 8,
-      paddingVertical: 4,
     },
-    previewOpenButtonPressed: { backgroundColor: colors.surface2, borderColor: colors.accent },
-    previewOpenButtonText: {
-      color: colors.foreground,
-      fontSize: 11,
-      lineHeight: 15,
-      fontWeight: "500",
-    },
-    previewBodyPressable: { borderRadius: 8 },
-    previewBodyPressed: { opacity: 0.8 },
-    previewBox: {
-      borderWidth: 1,
-      borderColor: colors.border,
+    openActionCardPressed: { backgroundColor: colors.surface2, borderColor: colors.accent },
+    openActionCardDisabled: { opacity: 0.6 },
+    openActionIcon: {
+      width: 36,
+      height: 36,
       borderRadius: 8,
-      backgroundColor: colors.surface1,
-      padding: 10,
-    },
-    previewText: {
-      color: colors.foreground,
-      fontSize: 12,
-      lineHeight: 17,
-      fontFamily: MONO_FONT,
-    },
-    previewNote: { color: colors.foregroundMuted, fontSize: 11, lineHeight: 15 },
-    previewImage: {
-      width: "100%",
-      height: 240,
-      borderRadius: 8,
-      backgroundColor: colors.surface1,
-    },
-    previewPlaceholder: {
+      backgroundColor: colors.surface2,
       alignItems: "center",
       justifyContent: "center",
-      gap: 6,
-      paddingVertical: 28,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.surface1,
     },
+    openActionTitle: {
+      color: colors.foreground,
+      fontSize: 14,
+      lineHeight: 19,
+      fontWeight: "600",
+    },
+    openActionSubtitle: { color: colors.foregroundMuted, fontSize: 12, lineHeight: 16 },
+    openActionError: { color: colors.statusDanger, fontSize: 12, lineHeight: 17 },
     metadata: { gap: 8 },
     metaRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
     metaLabel: {
@@ -709,14 +705,14 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
         .then(
           (result) => {
             if (result.ok) {
-              toast.show("Removed from Artifacts");
+              toast.show("Removed from artifacts");
               setSelectedKey((current) => (current === entry.key ? null : current));
             } else {
-              toast.error("Couldn't remove from Artifacts");
+              toast.error("Couldn't remove from artifacts");
             }
           },
           () => {
-            toast.error("Couldn't remove from Artifacts");
+            toast.error("Couldn't remove from artifacts");
           },
         )
         .finally(() => setRemovingKey(null));
@@ -950,12 +946,18 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
       ) : null}
       {!compact && rowMenu !== null && rowMenuEntry !== null ? (
         <ArtifactRowMenuLayer
+          entry={rowMenuEntry}
           theme={theme}
           styles={styles}
           x={rowMenu.x}
           y={rowMenu.y}
           size={screenSize}
           removing={removingKey === rowMenuEntry.key}
+          onCopy={() => {
+            const entry = rowMenuEntry;
+            setRowMenu(null);
+            copyLocation(entry);
+          }}
           onRemove={() => {
             const entry = rowMenuEntry;
             setRowMenu(null);
@@ -974,11 +976,17 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
         >
           <Modal.Content contentContainerStyle={styles.modalSheetContent}>
             {rowMenuEntry !== null ? (
-              <RemoveArtifactMenuItem
+              <ArtifactRowMenuItems
+                entry={rowMenuEntry}
                 theme={theme}
                 styles={styles}
                 removing={removingKey === rowMenuEntry.key}
-                onPress={() => {
+                onCopy={() => {
+                  const entry = rowMenuEntry;
+                  setRowMenu(null);
+                  copyLocation(entry);
+                }}
+                onRemove={() => {
                   const entry = rowMenuEntry;
                   setRowMenu(null);
                   onRemove(entry);
@@ -1175,23 +1183,30 @@ function ArtifactRow({
     : entry.origin.workspaceId
       ? artifactWorkspaceGroup(entry.origin)
       : entry.url ?? "";
+  const hasSubtitle = Boolean(subtitle);
+  const contentHeight = TITLE_LINE_HEIGHT + (hasSubtitle ? SUBTEXT_LINE_HEIGHT : 0);
+  const minRowHeight =
+    ROW_PADDING_Y + TITLE_LINE_HEIGHT + ROW_MENU_TITLE_GAP + ROW_MENU_SIZE + ROW_MENU_BOTTOM;
+  const paddingBottom = Math.max(ROW_PADDING_Y, minRowHeight - ROW_PADDING_Y - contentHeight);
+  const lit = hovered || menuOpen;
   return (
-    <View ref={ref} style={{ position: "relative" }}>
+    <View
+      ref={ref}
+      style={{
+        position: "relative",
+        backgroundColor: selected
+          ? theme.colors.surface2
+          : hovered
+            ? theme.colors.surface1
+            : "transparent",
+      }}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Select ${entry.title}`}
         accessibilityState={{ selected }}
         onPress={onSelect}
-        style={[
-          styles.row,
-          {
-            backgroundColor: selected
-              ? theme.colors.surface2
-              : hovered
-                ? theme.colors.surface1
-                : "transparent",
-          },
-        ]}
+        style={[styles.row, { paddingBottom }]}
       >
         <View style={styles.rowIcon}>
           <Icon name={KIND_ICONS[entry.kind]} size={15} color={theme.colors.foregroundMuted} />
@@ -1201,19 +1216,23 @@ function ArtifactRow({
             <Text numberOfLines={1} style={styles.rowTitle}>
               {entry.title}
             </Text>
-            {missing ? (
-              <View style={styles.missingChip}>
-                <Text style={styles.missingChipText}>Missing</Text>
+            {missing || dateLabel ? (
+              <View style={styles.rowMeta}>
+                {missing ? (
+                  <View style={styles.missingChip}>
+                    <Text style={styles.missingChipText}>Missing</Text>
+                  </View>
+                ) : null}
+                {dateLabel ? <Text style={styles.rowDate}>{dateLabel}</Text> : null}
               </View>
-            ) : null}
-            {dateLabel ? (
-              <Text style={[styles.rowDate, { marginLeft: "auto" }]}>{dateLabel}</Text>
             ) : null}
           </View>
           {subtitle ? (
-            <Text numberOfLines={1} style={styles.rowSubtitle}>
-              {subtitle}
-            </Text>
+            <View style={styles.rowSubtitleWrap}>
+              <Text numberOfLines={1} style={styles.rowSubtitle}>
+                {subtitle}
+              </Text>
+            </View>
           ) : null}
         </View>
       </Pressable>
@@ -1223,7 +1242,7 @@ function ArtifactRow({
         accessibilityLabel={`More actions for ${entry.title}`}
         accessibilityState={{ expanded: menuOpen }}
         aria-expanded={menuOpen}
-        hitSlop={6}
+        hitSlop={{ left: 8, right: 4, bottom: 4 }}
         onPress={(event) => {
           if (Platform.OS === "web") {
             const rect = asDom(menuButtonRef.current)?.getBoundingClientRect();
@@ -1236,19 +1255,55 @@ function ArtifactRow({
         }}
         style={({ pressed }) => [
           styles.rowMenuButton,
-          (hovered || menuOpen) && styles.rowMenuButtonActive,
+          lit && styles.rowMenuButtonActive,
           pressed && styles.rowMenuButtonPressed,
         ]}
       >
         <Icon
           name="MoreHorizontal"
-          size={16}
-          color={
-            hovered || menuOpen ? theme.colors.foreground : theme.colors.foregroundMuted
-          }
+          size={ROW_MENU_ICON_SIZE}
+          color={lit ? theme.colors.foreground : theme.colors.foregroundMuted}
         />
       </Pressable>
     </View>
+  );
+}
+
+function ArtifactRowMenuItems({
+  entry,
+  theme,
+  styles,
+  removing,
+  onCopy,
+  onRemove,
+}: {
+  entry: ArtifactEntry;
+  theme: PluginTheme;
+  styles: Record<string, TextStyle>;
+  removing: boolean;
+  onCopy: () => void;
+  onRemove: () => void;
+}) {
+  const fileKind = isFileArtifactKind(entry.kind);
+  return (
+    <>
+      <Pressable
+        accessibilityRole="menuitem"
+        accessibilityLabel={fileKind ? "Copy path" : "Copy URL"}
+        onPress={onCopy}
+        style={({ pressed }) => [styles.rowMenuItem, pressed && styles.rowMenuItemPressed]}
+      >
+        <Icon name="Copy" size={14} color={theme.colors.foreground} />
+        <Text style={styles.rowMenuItemText}>{fileKind ? "Copy path" : "Copy URL"}</Text>
+      </Pressable>
+      <View style={styles.rowMenuDivider} />
+      <RemoveArtifactMenuItem
+        theme={theme}
+        styles={styles}
+        removing={removing}
+        onPress={onRemove}
+      />
+    </>
   );
 }
 
@@ -1266,7 +1321,7 @@ function RemoveArtifactMenuItem({
   return (
     <Pressable
       accessibilityRole="menuitem"
-      accessibilityLabel={removing ? "Removing from Artifacts" : "Remove from Artifacts"}
+      accessibilityLabel={removing ? "Removing from artifacts" : "Remove from artifacts"}
       accessibilityState={{ disabled: removing }}
       aria-disabled={removing}
       disabled={removing}
@@ -1278,33 +1333,38 @@ function RemoveArtifactMenuItem({
       ]}
     >
       <Icon name="Trash2" size={14} color={theme.colors.statusDanger} />
-      <Text style={styles.rowMenuItemText}>
-        {removing ? "Removing…" : "Remove from Artifacts"}
+      <Text style={styles.rowMenuItemDangerText}>
+        {removing ? "Removing…" : "Remove from artifacts"}
       </Text>
     </Pressable>
   );
 }
 
 function ArtifactRowMenuLayer({
+  entry,
   theme,
   styles,
   x,
   y,
   size,
   removing,
+  onCopy,
   onRemove,
   onClose,
 }: {
+  entry: ArtifactEntry;
   theme: PluginTheme;
   styles: Record<string, TextStyle>;
   x: number;
   y: number;
   size: { width: number; height: number };
   removing: boolean;
+  onCopy: () => void;
   onRemove: () => void;
   onClose: () => void;
 }) {
-  const height = ROW_MENU_ITEM_HEIGHT + ROW_MENU_PADDING * 2;
+  const height =
+    ROW_MENU_ITEM_HEIGHT * 2 + ROW_MENU_DIVIDER_HEIGHT + ROW_MENU_PADDING * 2;
   const left = Math.max(6, Math.min(x, size.width - ROW_MENU_WIDTH - 6));
   const top = Math.max(6, Math.min(y, size.height - height - 6));
   return (
@@ -1320,11 +1380,13 @@ function ArtifactRowMenuLayer({
         accessibilityLabel="Artifact actions"
         style={[styles.rowMenu, { left, top }]}
       >
-        <RemoveArtifactMenuItem
+        <ArtifactRowMenuItems
+          entry={entry}
           theme={theme}
           styles={styles}
           removing={removing}
-          onPress={onRemove}
+          onCopy={onCopy}
+          onRemove={onRemove}
         />
       </View>
     </>
@@ -1354,13 +1416,11 @@ function ArtifactDetailPane({
   onOpenUrl: (url: string) => void;
   onRemove: (entry: ArtifactEntry) => void;
 }) {
-  const readArtifact = useRpc(artifactRead);
   const fileKind = isFileArtifactKind(entry.kind);
   const location = artifactLocation(entry);
   const path = entry.path;
   const url = entry.url;
   const workspaceId = entry.origin.workspaceId;
-  const svg = entry.kind === "image" && path !== null && path.toLowerCase().endsWith(".svg");
   const addedTime = Date.parse(entry.addedAt);
   const addedAtLabel = Number.isNaN(addedTime)
     ? entry.addedAt
@@ -1378,37 +1438,6 @@ function ArtifactDetailPane({
     (part): part is string => Boolean(part),
   );
   const projectBranch = projectParts.length > 0 ? projectParts.join(" · ") : "—";
-  const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
-
-  useEffect(() => {
-    if (!fileKind || missing || path === null) {
-      setPreview({ status: "idle" });
-      return;
-    }
-    if (svg) {
-      setPreview({ status: "placeholder" });
-      return;
-    }
-    let live = true;
-    setPreview({ status: "loading" });
-    void readArtifact({ key: entry.key }).then(
-      (result) => {
-        if (!live) return;
-        if (result.ok) setPreview({ status: "ready", result });
-        else setPreview({ status: "error", error: result.error });
-      },
-      (reason) => {
-        if (!live) return;
-        setPreview({
-          status: "error",
-          error: reason instanceof Error ? reason.message : String(reason),
-        });
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [entry.key, fileKind, missing, path, readArtifact, svg]);
 
   return (
     <View style={styles.detailContent}>
@@ -1430,10 +1459,9 @@ function ArtifactDetailPane({
       ) : null}
 
       {fileKind ? (
-        <FilePreviewSection
+        <FileOpenSection
           entry={entry}
           missing={missing}
-          preview={preview}
           path={path}
           workspaceId={workspaceId}
           navigation={navigation}
@@ -1463,7 +1491,7 @@ function ArtifactDetailPane({
           />
           <MetadataRow
             styles={styles}
-            label="Added to Artifacts"
+            label="Added to artifacts"
             value={addedAtLabel}
           />
         </View>
@@ -1492,7 +1520,7 @@ function ArtifactDetailPane({
         ) : null}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Remove from Artifacts"
+          accessibilityLabel="Remove from artifacts"
           accessibilityState={{ disabled: removing }}
           disabled={removing}
           onPress={() => onRemove(entry)}
@@ -1500,7 +1528,7 @@ function ArtifactDetailPane({
         >
           <Icon name="Trash2" size={14} color={theme.colors.statusDanger} />
           <Text style={styles.dangerButtonText}>
-            {removing ? "Removing…" : "Remove from Artifacts"}
+            {removing ? "Removing…" : "Remove from artifacts"}
           </Text>
         </Pressable>
       </View>
@@ -1527,10 +1555,9 @@ function MetadataRow({
   );
 }
 
-function FilePreviewSection({
+function FileOpenSection({
   entry,
   missing,
-  preview,
   path,
   workspaceId,
   navigation,
@@ -1539,28 +1566,65 @@ function FilePreviewSection({
 }: {
   entry: ArtifactEntry;
   missing: boolean;
-  preview: PreviewState;
   path: string | null;
   workspaceId: string | null;
   navigation?: PluginScreenProps["navigation"];
   theme: PluginTheme;
   styles: Record<string, TextStyle>;
 }) {
-  if (workspaceId === null || path === null || missing || navigation === undefined) {
+  if (missing || path === null || navigation === undefined) return null;
+  if (workspaceId !== null) {
     return (
-      <FilePreviewStatic
+      <OriginatedFileOpenSection
         entry={entry}
-        missing={missing}
-        preview={preview}
+        path={path}
+        workspaceId={workspaceId}
+        navigation={navigation}
         theme={theme}
         styles={styles}
       />
     );
   }
   return (
-    <FilePreviewInteractive
+    <NewWorkspaceOpenSection
       entry={entry}
-      preview={preview}
+      path={path}
+      navigation={navigation}
+      theme={theme}
+      styles={styles}
+    />
+  );
+}
+
+function OriginatedFileOpenSection({
+  entry,
+  path,
+  workspaceId,
+  navigation,
+  theme,
+  styles,
+}: {
+  entry: ArtifactEntry;
+  path: string;
+  workspaceId: string;
+  navigation: NonNullable<PluginScreenProps["navigation"]>;
+  theme: PluginTheme;
+  styles: Record<string, TextStyle>;
+}) {
+  const workspace = useWorkspace(workspaceId);
+  if (workspace === null) {
+    return (
+      <NewWorkspaceOpenSection
+        entry={entry}
+        path={path}
+        navigation={navigation}
+        theme={theme}
+        styles={styles}
+      />
+    );
+  }
+  return (
+    <LiveWorkspaceOpenCard
       path={path}
       workspaceId={workspaceId}
       navigation={navigation}
@@ -1570,154 +1634,244 @@ function FilePreviewSection({
   );
 }
 
-function FilePreviewStatic({
-  entry,
-  missing,
-  preview,
-  theme,
-  styles,
-}: {
-  entry: ArtifactEntry;
-  missing: boolean;
-  preview: PreviewState;
-  theme: PluginTheme;
-  styles: Record<string, TextStyle>;
-}) {
-  return (
-    <View style={{ gap: 6 }}>
-      <Text style={styles.sectionLabel}>Preview</Text>
-      <PreviewBody entry={entry} missing={missing} preview={preview} theme={theme} styles={styles} />
-    </View>
-  );
-}
-
-function FilePreviewInteractive({
-  entry,
-  preview,
+function LiveWorkspaceOpenCard({
   path,
   workspaceId,
   navigation,
   theme,
   styles,
 }: {
-  entry: ArtifactEntry;
-  preview: PreviewState;
   path: string;
   workspaceId: string;
   navigation: NonNullable<PluginScreenProps["navigation"]>;
   theme: PluginTheme;
   styles: Record<string, TextStyle>;
 }) {
-  const workspace = useWorkspace(workspaceId);
   const workspaceLayout = useWorkspaceLayout(workspaceId);
+  const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  if (workspace === null) {
-    return (
-      <FilePreviewStatic
-        entry={entry}
-        missing={false}
-        preview={preview}
-        theme={theme}
-        styles={styles}
-      />
-    );
-  }
-
-  const openInPaseo = () => {
+  const open = () => {
+    if (opening) return;
+    setOpening(true);
+    setError(null);
     try {
       workspaceLayout.open({ panelId: "paseo/file", params: { path } });
       navigation.openWorkspace({ workspaceId });
-      setError(null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setOpening(false);
     }
   };
-
   return (
-    <View style={{ gap: 6 }}>
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionLabel}>Preview</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open in Paseo"
-          onPress={openInPaseo}
-          style={({ pressed }) => [
-            styles.previewOpenButton,
-            pressed && styles.previewOpenButtonPressed,
-          ]}
-        >
-          <Icon name="FolderOpen" size={13} color={theme.colors.foreground} />
-          <Text style={styles.previewOpenButtonText}>Open in Paseo</Text>
-        </Pressable>
-      </View>
-      {error !== null ? (
-        <Text style={styles.previewNote}>Couldn't open in Paseo: {error}</Text>
-      ) : null}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Open ${entry.title} in Paseo`}
-        accessibilityHint="Opens this file in the Paseo file panel"
-        onPress={openInPaseo}
-        style={({ pressed }) => [
-          styles.previewBodyPressable,
-          pressed && styles.previewBodyPressed,
-        ]}
-      >
-        <PreviewBody entry={entry} missing={false} preview={preview} theme={theme} styles={styles} />
-      </Pressable>
-    </View>
+    <OpenActionCard
+      label={opening ? "Opening…" : "Open in Paseo"}
+      subtitle="Open this file in its origin workspace"
+      disabled={opening}
+      onPress={open}
+      error={error}
+      errorPrefix="Couldn't open in Paseo"
+      theme={theme}
+      styles={styles}
+    />
   );
 }
 
-function PreviewBody({
+function NewWorkspaceOpenSection({
   entry,
-  missing,
-  preview,
+  path,
+  navigation,
   theme,
   styles,
 }: {
   entry: ArtifactEntry;
-  missing: boolean;
-  preview: PreviewState;
+  path: string;
+  navigation: NonNullable<PluginScreenProps["navigation"]>;
   theme: PluginTheme;
   styles: Record<string, TextStyle>;
 }) {
-  if (missing) {
-    return <Text style={styles.previewNote}>Preview unavailable — the file is missing.</Text>;
-  }
-  if (preview.status === "loading" || preview.status === "idle") {
-    return <Text style={styles.previewNote}>Loading preview…</Text>;
-  }
-  if (preview.status === "placeholder") {
-    return (
-      <View style={styles.previewPlaceholder}>
-        <Icon name="Image" size={22} color={theme.colors.foregroundMuted} />
-        <Text style={styles.previewNote}>SVG preview is not shown</Text>
-      </View>
-    );
-  }
-  if (preview.status === "error") {
-    return <Text style={styles.previewNote}>{preview.error}</Text>;
-  }
-  if (preview.status !== "ready") return null;
-  if (preview.result.kind === "image") {
-    return (
-      <Image
-        source={{ uri: preview.result.dataUrl }}
-        style={styles.previewImage as ImageStyle}
-        resizeMode="contain"
-        accessibilityLabel={`Preview of ${entry.title}`}
+  const paseo = usePaseo();
+  const directory = artifactOpenDirectory(entry);
+  const [opening, setOpening] = useState(false);
+  const [pendingWorkspaceId, setPendingWorkspaceId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const inFlightRef = useRef(false);
+  const requestRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  if (directory === null) return null;
+
+  const openInNewWorkspace = () => {
+    if (inFlightRef.current || opening || pendingWorkspaceId !== null) return;
+    inFlightRef.current = true;
+    const request = ++requestRef.current;
+    setOpening(true);
+    setError(null);
+    void Promise.resolve()
+      .then(() => paseo.workspaces.open({ cwd: directory }))
+      .then(
+        (handle) => {
+          if (!mountedRef.current || request !== requestRef.current) return;
+          setPendingWorkspaceId(handle.id);
+        },
+        (reason) => {
+          if (!mountedRef.current || request !== requestRef.current) return;
+          inFlightRef.current = false;
+          setOpening(false);
+          setError(reason instanceof Error ? reason.message : String(reason));
+        },
+      );
+  };
+
+  const finish = (message: string | null) => {
+    if (!mountedRef.current) return;
+    inFlightRef.current = false;
+    setOpening(false);
+    setPendingWorkspaceId(null);
+    setError(message);
+  };
+
+  return (
+    <View>
+      <OpenActionCard
+        label={opening ? "Opening…" : "Open in new workspace"}
+        subtitle={
+          opening
+            ? "Preparing a workspace for this file's folder…"
+            : "Open this file in a new workspace"
+        }
+        disabled={opening}
+        onPress={openInNewWorkspace}
+        error={error}
+        errorPrefix="Couldn't open in a new workspace"
+        theme={theme}
+        styles={styles}
       />
-    );
-  }
+      {pendingWorkspaceId !== null ? (
+        <OpenInNewWorkspace
+          workspaceId={pendingWorkspaceId}
+          path={path}
+          navigation={navigation}
+          onOpened={() => finish(null)}
+          onError={(message) => finish(message)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function OpenInNewWorkspace({
+  workspaceId,
+  path,
+  navigation,
+  onOpened,
+  onError,
+}: {
+  workspaceId: string;
+  path: string;
+  navigation: NonNullable<PluginScreenProps["navigation"]>;
+  onOpened: () => void;
+  onError: (message: string) => void;
+}) {
+  const workspace = useWorkspace(workspaceId);
+  if (workspace === null) return null;
+  return (
+    <OpenInExistingWorkspace
+      workspaceId={workspaceId}
+      path={path}
+      navigation={navigation}
+      onOpened={onOpened}
+      onError={onError}
+    />
+  );
+}
+
+function OpenInExistingWorkspace({
+  workspaceId,
+  path,
+  navigation,
+  onOpened,
+  onError,
+}: {
+  workspaceId: string;
+  path: string;
+  navigation: NonNullable<PluginScreenProps["navigation"]>;
+  onOpened: () => void;
+  onError: (message: string) => void;
+}) {
+  const workspaceLayout = useWorkspaceLayout(workspaceId);
+  const startedRef = useRef(false);
+  const callbacksRef = useRef({ onOpened, onError });
+  callbacksRef.current = { onOpened, onError };
+
+  useEffect(() => {
+    if (startedRef.current) return;
+    startedRef.current = true;
+    try {
+      workspaceLayout.open({ panelId: "paseo/file", params: { path } });
+      navigation.openWorkspace({ workspaceId });
+      callbacksRef.current.onOpened();
+    } catch (reason) {
+      callbacksRef.current.onError(reason instanceof Error ? reason.message : String(reason));
+    }
+  }, [workspaceId, workspaceLayout, path, navigation]);
+
+  return null;
+}
+
+function OpenActionCard({
+  label,
+  subtitle,
+  disabled,
+  onPress,
+  error,
+  errorPrefix,
+  theme,
+  styles,
+}: {
+  label: string;
+  subtitle: string;
+  disabled: boolean;
+  onPress: () => void;
+  error: string | null;
+  errorPrefix: string;
+  theme: PluginTheme;
+  styles: Record<string, TextStyle>;
+}) {
   return (
     <View style={{ gap: 6 }}>
-      <View style={styles.previewBox}>
-        <Text style={styles.previewText}>{preview.result.text}</Text>
-      </View>
-      {preview.result.truncated ? (
-        <Text style={styles.previewNote}>Showing the first 64 KiB.</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.openActionCard,
+          pressed && styles.openActionCardPressed,
+          disabled && styles.openActionCardDisabled,
+        ]}
+      >
+        <View style={styles.openActionIcon}>
+          <Icon name="FolderOpen" size={20} color={theme.colors.foreground} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text style={styles.openActionTitle}>{label}</Text>
+          <Text style={styles.openActionSubtitle}>{subtitle}</Text>
+        </View>
+        <Icon name="ChevronRight" size={16} color={theme.colors.foregroundMuted} />
+      </Pressable>
+      {error !== null ? (
+        <Text style={styles.openActionError}>
+          {errorPrefix}: {error}
+        </Text>
       ) : null}
     </View>
   );

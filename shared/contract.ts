@@ -149,21 +149,6 @@ export const artifactsCheck = defineRpc({
   output: z.object({ missing: z.array(z.string()) }),
 });
 
-export const artifactRead = defineRpc({
-  name: "artifacts.read",
-  input: z.object({ key: z.string() }),
-  output: z.union([
-    z.object({
-      ok: z.literal(true),
-      kind: z.literal("text"),
-      text: z.string(),
-      truncated: z.boolean(),
-    }),
-    z.object({ ok: z.literal(true), kind: z.literal("image"), dataUrl: z.string() }),
-    z.object({ ok: z.literal(false), error: z.string() }),
-  ]),
-});
-
 export const sideboardWatch = defineSubscription({
   name: "sideboard.watch",
   input: z.object({ agentId: z.string() }),
