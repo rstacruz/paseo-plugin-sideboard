@@ -6,7 +6,6 @@ import path from "node:path";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import contribute from "../index.server";
 import {
-  artifactRead,
   artifactRemove,
   artifactSave,
   artifactsCheck,
@@ -35,12 +34,7 @@ import {
   type ArtifactEntry,
   type ArtifactOrigin,
 } from "../shared/contract";
-import {
-  checkMissing,
-  MAX_ARTIFACT_IMAGE_BYTES,
-  MAX_ARTIFACT_TEXT_BYTES,
-  readArtifact,
-} from "../server/artifacts-content";
+import { checkMissing } from "../server/artifacts-content";
 import { ArtifactsStore } from "../server/artifacts-store";
 import { collapseHomePath } from "../server/paths";
 
@@ -844,45 +838,6 @@ async function main() {
         title: "Small",
         path: smallPath,
       });
-      assert.deepEqual(await readArtifact(smallEntry), {
-        ok: true,
-        kind: "text",
-        text: "hello artifacts",
-        truncated: false,
-      });
-
-      const bigPath = path.join(readsDir, "big.txt");
-      const bigContent = "a".repeat(MAX_ARTIFACT_TEXT_BYTES + 100);
-      await writeFile(bigPath, bigContent);
-      const bigEntry = makeEntry({
-        key: `file:${bigPath}`,
-        kind: "file",
-        title: "Big",
-        path: bigPath,
-      });
-      const bigResult = await readArtifact(bigEntry);
-      assert.equal(bigResult.ok, true);
-      if (bigResult.ok && bigResult.kind === "text") {
-        assert.equal(bigResult.truncated, true);
-        assert.equal(bigResult.text, "a".repeat(MAX_ARTIFACT_TEXT_BYTES));
-        assert.equal(Buffer.byteLength(bigResult.text, "utf8"), MAX_ARTIFACT_TEXT_BYTES);
-      } else {
-        assert.fail("expected truncated text result");
-      }
-
-      const exactPath = path.join(readsDir, "exact.txt");
-      await writeFile(exactPath, "b".repeat(MAX_ARTIFACT_TEXT_BYTES));
-      const exactResult = await readArtifact(
-        makeEntry({ key: `file:${exactPath}`, kind: "file", title: "Exact", path: exactPath }),
-      );
-      assert.equal(exactResult.ok, true);
-      if (exactResult.ok && exactResult.kind === "text") {
-        assert.equal(exactResult.truncated, false);
-        assert.equal(exactResult.text.length, MAX_ARTIFACT_TEXT_BYTES);
-      } else {
-        assert.fail("expected exact text result");
-      }
-
       const missingPath = path.join(readsDir, "missing.md");
       const missingEntry = makeEntry({
         key: `file:${missingPath}`,
@@ -890,57 +845,20 @@ async function main() {
         title: "Missing",
         path: missingPath,
       });
-      assert.deepEqual(await readArtifact(missingEntry), {
-        ok: false,
-        error: "Artifact is missing",
-      });
-
       const dirEntry = makeEntry({
         key: `file:${readsDir}`,
         kind: "file",
         title: "Dir",
         path: readsDir,
       });
-      assert.deepEqual(await readArtifact(dirEntry), {
-        ok: false,
-        error: "Artifact is not a file",
-      });
-      assert.deepEqual(await checkMissing([dirEntry]), [dirEntry.key]);
-
       const pngPath = path.join(readsDir, "shot.png");
-      const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
-      await writeFile(pngPath, pngBytes);
+      await writeFile(pngPath, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
       const pngEntry = makeEntry({
         key: `image:${pngPath}`,
         kind: "image",
         title: "shot.png",
         path: pngPath,
       });
-      const pngResult = await readArtifact(pngEntry);
-      assert.equal(pngResult.ok, true);
-      if (pngResult.ok && pngResult.kind === "image") {
-        assert.equal(
-          pngResult.dataUrl,
-          `data:image/png;base64,${pngBytes.toString("base64")}`,
-        );
-      } else {
-        assert.fail("expected image result");
-      }
-
-      const hugePath = path.join(readsDir, "huge.png");
-      await writeFile(hugePath, Buffer.alloc(MAX_ARTIFACT_IMAGE_BYTES + 1));
-      const hugeResult = await readArtifact(
-        makeEntry({ key: `image:${hugePath}`, kind: "image", title: "huge.png", path: hugePath }),
-      );
-      assert.deepEqual(hugeResult, { ok: false, error: "Image is too large to preview" });
-
-      const bmpPath = path.join(readsDir, "pic.bmp");
-      await writeFile(bmpPath, "bmp");
-      const bmpResult = await readArtifact(
-        makeEntry({ key: `image:${bmpPath}`, kind: "image", title: "pic.bmp", path: bmpPath }),
-      );
-      assert.deepEqual(bmpResult, { ok: false, error: "Unsupported image type" });
-
       const linkEntry = makeEntry({
         key: "link:https://example.com",
         kind: "link",
@@ -948,14 +866,11 @@ async function main() {
         path: null,
         url: "https://example.com",
       });
-      assert.deepEqual(await readArtifact(linkEntry), {
-        ok: false,
-        error: "Only saved files and images can be previewed",
-      });
-      assert.deepEqual(await checkMissing([linkEntry, missingEntry, pngEntry, dirEntry]), [
-        missingEntry.key,
-        dirEntry.key,
-      ]);
+      assert.deepEqual(await checkMissing([smallEntry, pngEntry, linkEntry]), []);
+      assert.deepEqual(
+        await checkMissing([smallEntry, missingEntry, pngEntry, dirEntry, linkEntry]),
+        [missingEntry.key, dirEntry.key],
+      );
     }
 
     {
@@ -978,7 +893,6 @@ async function main() {
           "artifacts.save",
           "artifacts.remove",
           "artifacts.check",
-          "artifacts.read",
         ]) {
           assert.equal(handlers.has(name), true, `handler registered: ${name}`);
         }
@@ -1021,19 +935,6 @@ async function main() {
         assert.equal(
           existsSync(path.join(home, "plugin-data", "paseo-sideboard", "artifacts.json")),
           true,
-        );
-
-        assert.deepEqual(
-          artifactRead.output.parse(
-            await invokeHandler(handlers, "artifacts.read", { key: `file:${sourcePath}` }, { paseo: {} }),
-          ),
-          { ok: true, kind: "text", text: "handler content", truncated: false },
-        );
-        assert.deepEqual(
-          artifactRead.output.parse(
-            await invokeHandler(handlers, "artifacts.read", { key: "file:/not/in/catalog" }, { paseo: {} }),
-          ),
-          { ok: false, error: "Artifact is not in the catalog" },
         );
 
         assert.deepEqual(
