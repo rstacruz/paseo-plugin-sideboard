@@ -3,6 +3,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Image as RNImage, Platform, Pressable, Text, View } from "react-native";
+import { ARTIFACT_BOOKMARK_COLOR } from "../shared/artifact-candidates";
 import { sideboardImage, type ImageEntry } from "../shared/contract";
 import { imagePinKey } from "../shared/pins";
 import { formatRelativeTime } from "../shared/time";
@@ -65,6 +66,7 @@ export function ImageGrid({
   colors,
   compact,
   pinnedSet,
+  bookmarkedSet,
   menuOpenPath,
   onOpen,
   onOpenMenu,
@@ -77,6 +79,7 @@ export function ImageGrid({
   colors: { hover: string; active: string };
   compact: boolean;
   pinnedSet: ReadonlySet<string>;
+  bookmarkedSet: ReadonlySet<string>;
   menuOpenPath: string | null;
   onOpen: (entry: ImageEntry) => void;
   onOpenMenu: (clientX: number, clientY: number, entry: ImageEntry) => void;
@@ -108,6 +111,7 @@ export function ImageGrid({
           now={now}
           theme={theme}
           pinned={pinnedSet.has(imagePinKey(entry.path))}
+          bookmarked={bookmarkedSet.has(imagePinKey(entry.path))}
           menuOpen={menuOpenPath === entry.path}
           onOpen={() => onOpen(entry)}
           onOpenMenu={(clientX, clientY) => onOpenMenu(clientX, clientY, entry)}
@@ -124,6 +128,7 @@ function ImageTile({
   now,
   theme,
   pinned,
+  bookmarked,
   menuOpen,
   onOpen,
   onOpenMenu,
@@ -134,6 +139,7 @@ function ImageTile({
   now: number;
   theme: PluginTheme;
   pinned: boolean;
+  bookmarked: boolean;
   menuOpen: boolean;
   onOpen: () => void;
   onOpenMenu: (clientX: number, clientY: number) => void;
@@ -207,6 +213,9 @@ function ImageTile({
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingTop: 3 }}>
         {pinned ? <Icon name="Pin" size={11} color={theme.colors.accent} /> : null}
+        {bookmarked ? (
+          <Icon name="Bookmark" size={11} color={ARTIFACT_BOOKMARK_COLOR} />
+        ) : null}
         <Text
           numberOfLines={1}
           style={{
