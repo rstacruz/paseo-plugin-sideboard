@@ -356,7 +356,8 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   const [group, setGroup] = useState<ArtifactGroup>("date");
   const [sort, setSort] = useState<ArtifactSort>("newest");
   const [hydrated, setHydrated] = useState(false);
-  const touchedRef = useRef(false);
+  const touchedGroupRef = useRef(false);
+  const touchedSortRef = useRef(false);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const pendingViewRef = useRef<{ group: ArtifactGroup; sort: ArtifactSort } | null>(null);
@@ -419,10 +420,8 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
 
   useEffect(() => {
     if (settingsStatus !== "ready" || settingsValues === null || hydrated) return;
-    if (!touchedRef.current) {
-      setGroup(settingsValues.artifactsGroup);
-      setSort(settingsValues.artifactsSort);
-    }
+    if (!touchedGroupRef.current) setGroup(settingsValues.artifactsGroup);
+    if (!touchedSortRef.current) setSort(settingsValues.artifactsSort);
     setHydrated(true);
   }, [settingsStatus, settingsValues, hydrated]);
 
@@ -457,13 +456,13 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   );
 
   const changeGroup = (next: ArtifactGroup) => {
-    touchedRef.current = true;
+    touchedGroupRef.current = true;
     failedViewRef.current = null;
     setGroup(next);
   };
 
   const changeSort = (next: ArtifactSort) => {
-    touchedRef.current = true;
+    touchedSortRef.current = true;
     failedViewRef.current = null;
     setSort(next);
   };
@@ -1089,7 +1088,7 @@ function OpenInPaseoGate({
   styles: Record<string, TextStyle>;
 }) {
   const workspace = useWorkspace(workspaceId);
-  if (workspace === null) return null;
+  if (workspace === null || navigation === undefined) return null;
   return (
     <OpenInPaseoButton
       workspaceId={workspaceId}
