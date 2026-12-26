@@ -38,19 +38,19 @@ export function isFileArtifactKind(kind: ArtifactEntry["kind"]) {
   return kind === "file" || kind === "image";
 }
 
-/** Stable catalog key reusing the sideboard pin-key prefixes. */
+/** Stable catalog key reusing the sideboard pin-key prefixes */
 export function artifactKey(input: Pick<ArtifactEntry, "kind" | "path" | "url">) {
   const location = artifactLocation(input);
   if (!location) throw new Error(`Artifact ${input.kind} is missing a location`);
   return `${KEY_PREFIX[input.kind]}:${location}`;
 }
 
-/** File/image paths resolve to `path`; URL kinds resolve to `url`. */
+/** File/image paths resolve to `path`; URL kinds resolve to `url` */
 export function artifactLocation(input: Pick<ArtifactEntry, "kind" | "path" | "url">) {
   return (isFileArtifactKind(input.kind) ? input.path : input.url) ?? "";
 }
 
-/** Pick a trimmed title, falling back when the preferred label is blank. */
+/** Trimmed preferred title, or fallback */
 export function artifactTitle(preferred: string | null | undefined, fallback: string) {
   const value = preferred?.trim();
   return value ? value : fallback.trim();
@@ -170,11 +170,7 @@ function compareGroups(
   return a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
 }
 
-/**
- * Filter, group, and sort artifacts for the Artifacts screen.
- * Sorting applies inside each group, and groups are ordered by the same key
- * (labels for Title A–Z, the first entry's timestamp for newest/oldest).
- */
+/** Filter, group, sort artifacts; groups follow the entry sort key */
 export function groupArtifacts(
   entries: readonly ArtifactEntry[],
   options: { group: ArtifactGroup; sort: ArtifactSort; query?: string },

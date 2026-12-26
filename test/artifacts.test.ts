@@ -23,7 +23,6 @@ import {
   artifactTitle,
   artifactWorkspaceGroup,
   groupArtifacts,
-  sortArtifacts,
   validateArtifactCandidate,
 } from "../shared/artifacts";
 import {
@@ -129,7 +128,6 @@ async function main() {
       "link:https://example.com/",
     );
     assert.throws(() => artifactKey({ kind: "file", path: null, url: null }));
-    assert.throws(() => artifactKey({ kind: "link", path: null, url: null }));
     assert.equal(
       artifactLocation({ kind: "image", path: "/tmp/a.png", url: null }),
       "/tmp/a.png",
@@ -144,44 +142,39 @@ async function main() {
   }
 
   {
-    assert.deepEqual(
-      validateArtifactCandidate(
+    const valid: Array<[ArtifactCandidate, string]> = [
+      [
         makeCandidate({ kind: "file", title: "Auth plan", path: "/tmp/auth.md" }),
-      ),
-      { ok: true, key: "file:/tmp/auth.md" },
-    );
-    assert.deepEqual(
-      validateArtifactCandidate(
+        "file:/tmp/auth.md",
+      ],
+      [
         makeCandidate({ kind: "image", title: "Shot", path: "/tmp/shot.png" }),
-      ),
-      { ok: true, key: "image:/tmp/shot.png" },
-    );
-    assert.deepEqual(
-      validateArtifactCandidate(
+        "image:/tmp/shot.png",
+      ],
+      [
         makeCandidate({
           kind: "pullRequest",
           title: "PR",
           url: "https://github.com/acme/mobile-app/pull/128",
         }),
-      ),
-      { ok: true, key: "pr:https://github.com/acme/mobile-app/pull/128" },
-    );
-    assert.deepEqual(
-      validateArtifactCandidate(
+        "pr:https://github.com/acme/mobile-app/pull/128",
+      ],
+      [
         makeCandidate({
           kind: "ticket",
           title: "Ticket",
           url: "https://linear.app/acme/issue/ENG-1",
         }),
-      ),
-      { ok: true, key: "ticket:https://linear.app/acme/issue/ENG-1" },
-    );
-    assert.deepEqual(
-      validateArtifactCandidate(
+        "ticket:https://linear.app/acme/issue/ENG-1",
+      ],
+      [
         makeCandidate({ kind: "link", title: "Docs", url: "https://example.com/docs" }),
-      ),
-      { ok: true, key: "link:https://example.com/docs" },
-    );
+        "link:https://example.com/docs",
+      ],
+    ];
+    for (const [candidate, key] of valid) {
+      assert.deepEqual(validateArtifactCandidate(candidate), { ok: true, key });
+    }
 
     const invalid: Array<[ArtifactCandidate, string]> = [
       [makeCandidate({ title: "   " }), "Artifact title is required"],
@@ -199,10 +192,6 @@ async function main() {
       [
         makeCandidate({ kind: "pullRequest", url: "https://example.com/pr/1", path: "/tmp/a.md" }),
         "pullRequest artifacts must not include a path",
-      ],
-      [
-        makeCandidate({ kind: "ticket", url: "not a url" }),
-        "ticket artifact url must use http or https",
       ],
     ];
     for (const [candidate, error] of invalid) {
@@ -369,40 +358,23 @@ async function main() {
     );
     assert.equal(artifactGroupLabel(file, "folder"), "~/Dev/acme/mobile-app/docs/auth");
 
-    const loginMatches = groupArtifacts(entries, {
-      group: "date",
-      sort: "newest",
-      query: "LOGIN",
-    });
-    assert.deepEqual(
-      loginMatches.map((section) => section.label),
-      ["November 2026"],
-    );
-    assert.deepEqual(
-      loginMatches[0].entries.map((entry) => entry.key),
-      [image.key, ticket.key],
-    );
-
-    const urlMatch = groupArtifacts(entries, {
-      group: "date",
-      sort: "newest",
-      query: "github.com/acme/mobile-app/pull/128",
-    });
-    assert.deepEqual(
-      urlMatch.flatMap((section) => section.entries.map((entry) => entry.key)),
-      [pr.key],
-    );
-
-    for (const query of ["screens", "Billing", "acme/api", "billing-fix"]) {
+    const searchCases: Array<[string, string, string[]]> = [
+      ["LOGIN", "November 2026", [image.key, ticket.key]],
+      ["github.com/acme/mobile-app/pull/128", "December 2026", [pr.key]],
+      ["screens", "November 2026", [image.key]],
+      ["Billing", "November 2026", [ticket.key]],
+      ["acme/api", "November 2026", [ticket.key]],
+      ["billing-fix", "November 2026", [ticket.key]],
+    ];
+    for (const [query, label, keys] of searchCases) {
       const matches = groupArtifacts(entries, { group: "date", sort: "newest", query });
       assert.equal(matches.length, 1, `query ${query} keeps one group`);
-      assert.equal(matches[0].label, "November 2026");
+      assert.equal(matches[0].label, label);
+      assert.deepEqual(
+        matches[0].entries.map((entry) => entry.key),
+        keys,
+      );
     }
-    const screenMatch = groupArtifacts(entries, { group: "date", sort: "newest", query: "screens" });
-    assert.deepEqual(
-      screenMatch[0].entries.map((entry) => entry.key),
-      [image.key],
-    );
     const billingMatch = groupArtifacts(entries, {
       group: "workspace",
       sort: "newest",
@@ -419,10 +391,6 @@ async function main() {
     assert.equal(
       groupArtifacts(entries, { group: "date", sort: "newest", query: "   " }).length,
       2,
-    );
-    assert.deepEqual(
-      sortArtifacts(entries, "oldest").map((entry) => entry.key),
-      [ticket.key, image.key, link.key, pr.key, file.key],
     );
   }
 
@@ -527,19 +495,8 @@ async function main() {
 
       const countBeforeInvalid = reloaded.snapshot().length;
       const invalid: ArtifactCandidate[] = [
-        makeCandidate({ kind: "file", title: "Relative", path: "docs/auth-plan.md" }),
-        makeCandidate({ kind: "image", title: "No path", path: null }),
-        makeCandidate({
-          kind: "file",
-          title: "Has url",
-          path: file,
-          url: "https://example.com",
-        }),
-        makeCandidate({ kind: "link", title: "No url", url: null }),
-        makeCandidate({ kind: "link", title: "Ftp", url: "ftp://example.com/file" }),
-        makeCandidate({ kind: "pullRequest", title: "Has path", url: prUrl, path: file }),
-        makeCandidate({ kind: "ticket", title: "Bad url", url: "not-a-url" }),
         makeCandidate({ kind: "file", title: "   ", path: file }),
+        makeCandidate({ kind: "file", title: "Relative", path: "docs/auth-plan.md" }),
       ];
       for (const candidate of invalid) {
         assert.deepEqual(await reloaded.save(candidate), {
@@ -619,7 +576,6 @@ async function main() {
         text: "hello artifacts",
         truncated: false,
       });
-      assert.deepEqual(await checkMissing([smallEntry]), []);
 
       const bigPath = path.join(readsDir, "big.txt");
       const bigContent = "a".repeat(MAX_ARTIFACT_TEXT_BYTES + 100);

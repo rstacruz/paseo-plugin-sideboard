@@ -19,7 +19,7 @@ function readError(error: Error & { code?: string }): ArtifactReadResult {
   return { ok: false, error: "Could not read artifact" };
 }
 
-/** Keys of file/image entries whose stored path no longer points at an existing file. */
+/** Keys of file/image entries whose path no longer exists */
 export async function checkMissing(entries: readonly ArtifactEntry[]): Promise<string[]> {
   const flags = await Promise.all(
     entries.map(async (entry) => {
@@ -78,7 +78,7 @@ async function readImage(filePath: string): Promise<ArtifactReadResult> {
   }
 }
 
-/** Bounded preview for a stored catalog entry: 64 KiB text or a ≤ 5 MB image data URL. */
+/** Stored entry preview: 64 KiB text or 5 MB image */
 export async function readArtifact(entry: ArtifactEntry): Promise<ArtifactReadResult> {
   if (!isFileArtifactKind(entry.kind)) {
     return { ok: false, error: "Only saved files and images can be previewed" };

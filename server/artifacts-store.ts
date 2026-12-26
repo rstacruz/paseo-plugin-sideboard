@@ -37,7 +37,7 @@ export interface ArtifactsStoreOptions {
 
 const EMPTY_RESULT: ArtifactSaveResult = { ok: false, key: null, alreadySaved: false };
 
-/** Host-local artifact catalog with serialized writes, atomic rename, and subscriptions. */
+/** Host-local artifact catalog with serialized writes, atomic rename, and subscriptions */
 export class ArtifactsStore {
   private entries: ArtifactEntry[] = [];
   private readonly listeners = new Set<(entries: ArtifactEntry[]) => void>();
@@ -72,7 +72,6 @@ export class ArtifactsStore {
     }
   }
 
-  /** Move an unreadable catalog aside instead of silently overwriting it on the next save. */
   private preserveCorruptFile() {
     const dir = path.dirname(this.filePath);
     const base = path.basename(this.filePath, ".json");
@@ -110,7 +109,6 @@ export class ArtifactsStore {
     }
   }
 
-  /** Serialize mutations so concurrent saves/removes observe each other's result. */
   private enqueue<T>(task: () => Promise<T>): Promise<T> {
     const result = this.queue.then(task);
     this.queue = result.then(
@@ -120,7 +118,7 @@ export class ArtifactsStore {
     return result;
   }
 
-  /** Wait for all queued mutations to settle. */
+  /** Wait for all queued mutations to settle */
   async flush() {
     await this.queue;
   }

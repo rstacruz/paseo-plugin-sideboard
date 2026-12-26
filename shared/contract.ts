@@ -150,8 +150,6 @@ export const artifactsCheck = defineRpc({
 export const artifactRead = defineRpc({
   name: "artifacts.read",
   input: z.object({ key: z.string() }),
-  // Two successful branches share `ok: true`, so this must be a union rather than a
-  // discriminated union on `ok` (zod rejects duplicate discriminator values).
   output: z.union([
     z.object({
       ok: z.literal(true),
