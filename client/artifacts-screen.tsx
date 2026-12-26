@@ -257,15 +257,7 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       fontSize: 12,
       lineHeight: 16,
       fontWeight: "600",
-      flexShrink: 1,
-    },
-    groupKind: {
-      marginLeft: "auto",
-      color: colors.foregroundMuted,
-      fontSize: 10,
-      lineHeight: 14,
-      fontWeight: "500",
-      flexShrink: 0,
+      flex: 1,
     },
     shelfGrid: {
       flexDirection: "row",
@@ -1031,12 +1023,6 @@ function shelfIconName(group: ArtifactGroup, label: string) {
   return "Folder";
 }
 
-function shelfKindLabel(group: ArtifactGroup, label: string) {
-  if (group === "date") return "month";
-  if (group === "folder") return label === ARTIFACT_LINKS_GROUP ? "references" : "folder";
-  return label === ARTIFACT_NO_WORKSPACE_GROUP ? "references" : "workspace";
-}
-
 function ArtifactShelves({
   theme,
   styles,
@@ -1128,11 +1114,6 @@ function ArtifactShelves({
               style={styles.groupHeader}
             >
               <Icon
-                name={collapsed ? "ChevronRight" : "ChevronDown"}
-                size={16}
-                color={theme.colors.foregroundMuted}
-              />
-              <Icon
                 name={shelfIconName(group, section.label)}
                 size={15}
                 color={theme.colors.foregroundMuted}
@@ -1140,7 +1121,11 @@ function ArtifactShelves({
               <Text numberOfLines={1} style={styles.groupLabel}>
                 {section.label}
               </Text>
-              <Text style={styles.groupKind}>{shelfKindLabel(group, section.label)}</Text>
+              <Icon
+                name={collapsed ? "ChevronDown" : "ChevronUp"}
+                size={16}
+                color={theme.colors.foregroundMuted}
+              />
             </Pressable>
             {collapsed ? null : (
               <View style={styles.shelfGrid}>
