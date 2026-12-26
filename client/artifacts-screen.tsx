@@ -1745,7 +1745,7 @@ function NewWorkspaceOpenSection({
         subtitle={
           opening
             ? "Preparing a workspace for this file's folder…"
-            : "Open this file in a workspace for its folder"
+            : "Open this file in a new workspace"
         }
         disabled={opening}
         onPress={openInNewWorkspace}
@@ -1781,13 +1781,38 @@ function OpenInNewWorkspace({
   onError: (message: string) => void;
 }) {
   const workspace = useWorkspace(workspaceId);
+  if (workspace === null) return null;
+  return (
+    <OpenInExistingWorkspace
+      workspaceId={workspaceId}
+      path={path}
+      navigation={navigation}
+      onOpened={onOpened}
+      onError={onError}
+    />
+  );
+}
+
+function OpenInExistingWorkspace({
+  workspaceId,
+  path,
+  navigation,
+  onOpened,
+  onError,
+}: {
+  workspaceId: string;
+  path: string;
+  navigation: NonNullable<PluginScreenProps["navigation"]>;
+  onOpened: () => void;
+  onError: (message: string) => void;
+}) {
   const workspaceLayout = useWorkspaceLayout(workspaceId);
   const startedRef = useRef(false);
   const callbacksRef = useRef({ onOpened, onError });
   callbacksRef.current = { onOpened, onError };
 
   useEffect(() => {
-    if (workspace === null || startedRef.current) return;
+    if (startedRef.current) return;
     startedRef.current = true;
     try {
       workspaceLayout.open({ panelId: "paseo/file", params: { path } });
@@ -1796,7 +1821,7 @@ function OpenInNewWorkspace({
     } catch (reason) {
       callbacksRef.current.onError(reason instanceof Error ? reason.message : String(reason));
     }
-  }, [workspace, workspaceId, workspaceLayout, path, navigation]);
+  }, [workspaceId, workspaceLayout, path, navigation]);
 
   return null;
 }
