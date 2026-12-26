@@ -55,6 +55,8 @@ const CARD_PADDING = 12;
 const CARD_ICON_SIZE = 44;
 const CARD_MENU_SIZE = 28;
 const CARD_MENU_ICON_SIZE = 15;
+const WEB_TITLE_BALANCE =
+  Platform.OS === "web" ? ({ textWrap: "balance" } as TextStyle) : undefined;
 
 type ToolbarMenu = "group" | "sort";
 
@@ -223,7 +225,6 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       color: colors.foreground,
       fontSize: compact ? 14 : 13,
       lineHeight: 18,
-      fontWeight: "500",
     },
     rowMenuDivider: {
       height: 1,
@@ -259,7 +260,7 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       fontWeight: "600",
       flex: 1,
     },
-    groupProject: {
+    groupDetail: {
       fontWeight: "400",
     },
     shelfGrid: {
@@ -343,6 +344,13 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       paddingTop: 8,
       borderTopWidth: 1,
       borderTopColor: colors.border,
+    },
+    cardMetaLocation: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      flexShrink: 1,
+      minWidth: 0,
     },
     cardMetaText: {
       color: colors.foregroundMuted,
@@ -469,7 +477,7 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [removingKey, setRemovingKey] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [group, setGroup] = useState<ArtifactGroup>("workspace");
+  const [group, setGroup] = useState<ArtifactGroup>("folder");
   const [sort, setSort] = useState<ArtifactSort>("newest");
   const [openMenu, setOpenMenu] = useState<ToolbarMenu | null>(null);
   const [rowMenu, setRowMenu] = useState<{ key: string; x: number; y: number } | null>(null);
@@ -1027,11 +1035,17 @@ function shelfIconName(group: ArtifactGroup, label: string) {
 }
 
 function shelfGroupParts(section: ArtifactGroupSection) {
+  if (section.folder) {
+    return {
+      label: section.folder.name,
+      detail: section.folder.parent ? ` in ${section.folder.parent}` : null,
+    };
+  }
   const project = section.project;
-  if (!project) return { label: section.label, project: null };
+  if (!project) return { label: section.label, detail: null };
   const suffix = ` · ${project}`;
-  if (!section.label.endsWith(suffix)) return { label: section.label, project: null };
-  return { label: section.label.slice(0, -suffix.length), project };
+  if (!section.label.endsWith(suffix)) return { label: section.label, detail: null };
+  return { label: section.label.slice(0, -suffix.length), detail: suffix };
 }
 
 function ArtifactShelves({
@@ -1115,7 +1129,7 @@ function ArtifactShelves({
     <View>
       {sections.map((section) => {
         const collapsed = collapsedGroups.has(section.id);
-        const { label, project } = shelfGroupParts(section);
+        const { label, detail } = shelfGroupParts(section);
         return (
           <View key={section.id} style={styles.shelf}>
             <Pressable
@@ -1132,7 +1146,7 @@ function ArtifactShelves({
               />
               <Text numberOfLines={1} style={styles.groupLabel}>
                 {label}
-                {project ? <Text style={styles.groupProject}>{` · ${project}`}</Text> : null}
+                {detail ? <Text style={styles.groupDetail}>{detail}</Text> : null}
               </Text>
               <Icon
                 name={collapsed ? "ChevronDown" : "ChevronUp"}
@@ -1249,14 +1263,23 @@ function ArtifactCard({
               </View>
             ) : null}
           </View>
-          <Text numberOfLines={2} style={styles.cardTitle}>
+          <Text
+            numberOfLines={2}
+            style={[styles.cardTitle, WEB_TITLE_BALANCE]}
+            textBreakStrategy="balanced"
+          >
             {entry.title}
           </Text>
           <View style={styles.cardMeta}>
             {metaText ? (
-              <Text numberOfLines={1} style={styles.cardMetaText}>
-                {metaText}
-              </Text>
+              <View style={styles.cardMetaLocation}>
+                {fileKind ? (
+                  <Icon name="Folder" size={12} color={theme.colors.foregroundMuted} />
+                ) : null}
+                <Text numberOfLines={1} style={styles.cardMetaText}>
+                  {metaText}
+                </Text>
+              </View>
             ) : (
               <View style={{ flex: 1 }} />
             )}

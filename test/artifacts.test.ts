@@ -467,7 +467,7 @@ async function main() {
 
   {
     const defaults = sideboardPrefsSchema.parse({});
-    assert.equal(defaults.artifactsGroup, "workspace");
+    assert.equal(defaults.artifactsGroup, "folder");
     assert.equal(defaults.artifactsSort, "newest");
     assert.equal(defaults.imagesView, "grid");
     const custom = sideboardPrefsSchema.parse({
@@ -597,6 +597,11 @@ async function main() {
         "~/Dev/acme/mobile-app/docs/auth/screens",
       ],
     );
+    assert.deepEqual(folderNewest[0].folder, {
+      name: "auth",
+      parent: "~/Dev/acme/mobile-app/docs",
+    });
+    assert.equal(folderNewest[1].folder, undefined);
     assert.deepEqual(
       folderNewest[1].entries.map((entry) => entry.key),
       [pr.key, link.key, ticket.key],

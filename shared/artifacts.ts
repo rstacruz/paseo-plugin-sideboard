@@ -204,6 +204,32 @@ export function artifactFolderGroup(entry: Pick<ArtifactEntry, "kind" | "folder"
   return entry.folder ?? ARTIFACT_NO_FOLDER_GROUP;
 }
 
+function folderGroupParts(folder: string) {
+  if (folder === ARTIFACT_LINKS_GROUP || folder === ARTIFACT_NO_FOLDER_GROUP) return null;
+  const value = folder.trim();
+  if (!value) return null;
+  const drive = /^([A-Za-z]:[\\/])(.*)$/.exec(value);
+  if (drive) {
+    const root = drive[1] ?? "";
+    const rest = (drive[2] ?? "").replace(/[\\/]+$/, "");
+    if (!rest) return null;
+    const index = Math.max(rest.lastIndexOf("/"), rest.lastIndexOf("\\"));
+    if (index < 0) return { name: rest, parent: root };
+    const name = rest.slice(index + 1);
+    if (!name) return null;
+    const parent = rest.slice(0, index).replace(/[\\/]+$/, "");
+    return { name, parent: parent ? `${root}${parent}` : root };
+  }
+  const trimmed = value.replace(/[\\/]+$/, "");
+  if (!trimmed) return null;
+  const index = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  if (index < 0) return { name: trimmed, parent: null };
+  const name = trimmed.slice(index + 1);
+  if (!name) return null;
+  const parent = trimmed.slice(0, index);
+  return { name, parent: parent || "/" };
+}
+
 export function artifactWorkspaceGroup(origin: ArtifactOrigin) {
   if (!origin.workspaceId) return ARTIFACT_NO_WORKSPACE_GROUP;
   const workspace = origin.workspaceName?.trim() || "Workspace";
@@ -250,6 +276,7 @@ export interface ArtifactGroupSection {
   id: string;
   label: string;
   project?: string;
+  folder?: { name: string; parent: string | null };
   entries: ArtifactEntry[];
 }
 
@@ -290,6 +317,7 @@ export function groupArtifacts(
       options.group === "workspace"
         ? groupEntries[0]?.origin.projectName?.trim() || undefined
         : undefined,
+    folder: options.group === "folder" ? folderGroupParts(label) ?? undefined : undefined,
     entries: sortArtifacts(groupEntries, options.sort),
   }));
   sections.sort((a, b) => compareGroups(a, b, options.sort));

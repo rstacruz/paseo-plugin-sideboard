@@ -59,9 +59,9 @@ Each row shows a compact relative timestamp at the top-right of the title line b
 
 Open the global **Artifacts** screen from the **Artifacts** item in Paseo's sidebar header (with a saved count when the catalog is non-empty) or from the Command Center action **Artifacts: Open artifacts**. The sidebar item, Command Center entry, and screen empty indicator use the Bookmark icon. The screen header has no artifact count: on compact/mobile the title row is hidden because the top bar already says Artifacts, while the wide layout shows just the Artifacts title. The screen has search plus **Group by** (Date, Folder, Workspace) and **Sort** (Newest first, Oldest first, Title A–Z) controls:
 
-- **Workspace** (default) groups entries by origin workspace and project, or **No workspace**.
+- **Folder** (default) groups files and images by their collapsed parent directory, headed **folder name** in parent path, and URL entries under **Links & references**.
+- **Workspace** groups entries by origin workspace and project, or **No workspace**.
 - **Date** groups entries by the calendar month they were added to artifacts.
-- **Folder** groups files and images by their collapsed parent directory, and URL entries under **Links & references**.
 - Search matches the title, path or URL, folder, workspace, project, and branch. Group and sort choices are remembered per device.
 
 The screen lays out each group as a borderless shelf with a collapsible header (group icon, label, and right-aligned chevron). Entries appear as compact cards in a responsive grid inside each shelf; there is no separate detail pane. Each card shows a kind icon tile, a short source label (such as Markdown, HTML, PNG, GitHub, Linear, or a domain like webaim.org), the title, the folder or workspace/project, the relative time, and a top-right three-dot actions menu. The menu has a neutral **Copy path** (files and images) or **Copy URL** (links, pull requests, and tickets), a separator, and **Remove from artifacts**; it closes after an action, on outside click, or on Escape.
