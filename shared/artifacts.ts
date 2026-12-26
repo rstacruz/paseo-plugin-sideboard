@@ -85,10 +85,10 @@ function parentDirectory(filePath: string) {
 
 /** Directory to open for an artifact: workspace, project root, then path parent */
 export function artifactOpenDirectory(entry: ArtifactEntry) {
-  const workspaceDirectory = entry.origin.workspaceDirectory;
-  if (workspaceDirectory && workspaceDirectory.trim()) return workspaceDirectory;
-  const projectRootPath = entry.origin.projectRootPath;
-  if (projectRootPath && projectRootPath.trim()) return projectRootPath;
+  const workspaceDirectory = entry.origin.workspaceDirectory?.trim();
+  if (workspaceDirectory) return workspaceDirectory;
+  const projectRootPath = entry.origin.projectRootPath?.trim();
+  if (projectRootPath) return projectRootPath;
   if (!isFileArtifactKind(entry.kind) || !entry.path) return null;
   return parentDirectory(entry.path);
 }

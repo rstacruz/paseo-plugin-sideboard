@@ -294,6 +294,13 @@ async function main() {
       }),
       "/home/rsc/Dev/acme/mobile-app",
     );
+    assert.equal(
+      artifactOpenDirectory({
+        ...fileEntry,
+        origin: { ...ORIGIN, workspaceDirectory: "  /home/rsc/Dev/acme  " },
+      }),
+      "/home/rsc/Dev/acme",
+    );
     assert.equal(artifactOpenDirectory(fileEntry), "/home/rsc/Dev/acme/mobile-app/docs/auth");
     assert.equal(
       artifactOpenDirectory(
