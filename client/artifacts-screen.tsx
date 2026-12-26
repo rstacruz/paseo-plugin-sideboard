@@ -146,7 +146,7 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       paddingHorizontal: 10,
       flexDirection: "row",
       alignItems: "center",
-      gap: 5,
+      gap: 8,
       minWidth: 0,
     },
     compactControlButton: { alignSelf: "stretch" },
@@ -156,9 +156,9 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       fontSize: 12,
       lineHeight: 16,
       fontWeight: "500",
-      flexShrink: 1,
+      flex: 1,
+      minWidth: 0,
     },
-    controlCaret: { color: colors.foregroundMuted, fontSize: 9, lineHeight: 11 },
     dropdownMenu: {
       position: "absolute",
       top: 34,
@@ -823,7 +823,7 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
               <Text numberOfLines={1} style={styles.controlText}>
                 Group: {groupLabel}
               </Text>
-              <Text style={styles.controlCaret}>▾</Text>
+              <Icon name="ChevronDown" size={16} color={theme.colors.foregroundMuted} />
             </Pressable>
             {!compact && openMenu === "group" ? (
               <View style={styles.dropdownMenu}>
@@ -855,7 +855,7 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
               <Text numberOfLines={1} style={styles.controlText}>
                 Sort: {sortLabel}
               </Text>
-              <Text style={styles.controlCaret}>▾</Text>
+              <Icon name="ChevronDown" size={16} color={theme.colors.foregroundMuted} />
             </Pressable>
             {!compact && openMenu === "sort" ? (
               <View style={styles.dropdownMenu}>
@@ -1108,7 +1108,7 @@ function ArtifactList({
             >
               <Icon
                 name={collapsed ? "ChevronRight" : "ChevronDown"}
-                size={14}
+                size={16}
                 color={theme.colors.foregroundMuted}
               />
               <Text numberOfLines={1} style={styles.groupLabel}>
