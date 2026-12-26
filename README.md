@@ -1,6 +1,6 @@
 # paseo-sideboard
 
-Sideboard is a Paseo plugin that adds a sidebar panel listing pull requests, tickets, Markdown/HTML files, and images from the focused conversation.
+Sideboard is a Paseo plugin that adds a sidebar panel listing pull requests, tickets, Markdown/HTML files, and images from the focused conversation, plus a host-wide **Artifacts** catalog for saving references to files, images, links, pull requests, and tickets.
 
 ![Sideboard panel demo](demo/sideboard-demo.png)
 
@@ -47,11 +47,28 @@ Use the **List / Thumbnail** toggle in the Images section header to switch betwe
 
 Use the refresh button to rescan the chat and re-fetch GitHub PR and ticket metadata. Pull request cards show the state as a pill; the icon tile and pill are green for open, grey for draft, purple for merged, and red for closed. Ticket icons are colored by state: blue for open, amber for in progress, green for done, and muted for canceled or closed.
 
-Use the three-dot button or right-click a row, pull request card, or image tile to copy, pin, unpin, or remove it from the sideboard. File and image menus offer **Copy absolute path** and, for paths inside the agent's working directory, **Copy relative path**. Pull request, ticket, and link menus offer **Copy URL**, **Open in default browser**, and on desktop (Electron) **Open in Paseo** to view it in Paseo's built-in browser tab, so you can choose where each URL opens. Menu actions are grouped with separators. Pinned items stay in their section, sort above unpinned rows in that section, and show a small accent pin icon immediately to the left of the timestamp (or beside the thumbnail caption). Removed and pinned states are remembered per device. The three-dot button sits in the bottom-right corner of each row or tile and the top-right corner of each pull request card; image tiles and pull request cards always show it so it is tappable on touch devices, while list rows show it always on mobile and on hover on desktop.
+Use the three-dot button or right-click a row, pull request card, or image tile to copy, pin, unpin, save to Artifacts, or remove it from the sideboard. File and image menus offer **Copy absolute path** and, for paths inside the agent's working directory, **Copy relative path**. Pull request, ticket, and link menus offer **Copy URL**, **Open in default browser**, and on desktop (Electron) **Open in Paseo** to view it in Paseo's built-in browser tab, so you can choose where each URL opens. The menu also offers **Save to Artifacts** after Pin/Unpin, switching to **Remove from Artifacts** when that item is already in the catalog. Menu actions are grouped with separators. Pinned items stay in their section, sort above unpinned rows in that section, and show a small accent pin icon immediately to the left of the timestamp (or beside the thumbnail caption). Removed and pinned states are remembered per device. The three-dot button sits in the bottom-right corner of each row or tile and the top-right corner of each pull request card; image tiles and pull request cards always show it so it is tappable on touch devices, while list rows show it always on mobile and on hover on desktop.
 
 Each section shows up to six entries by default (pinned entries first), with a **Show more (N)** button to expand it and **Show less** to collapse it again. Expansion is per section and resets when the panel is reopened.
 
 Each row shows a compact relative timestamp at the top-right of the title line based on its last activity in the conversation (for example `just now`, `30m`, `2h`, `2d`, or a short date). Pinned rows place their pin icon immediately to the left of the timestamp.
+
+## Artifacts
+
+**Artifacts** is a host-wide catalog of saved references, reachable without a workspace. Save a file, image, link, pull request, or ticket from its Sideboard menu with **Save to Artifacts**; the menu item becomes **Remove from Artifacts** once that item is in the catalog. Saving the same item again refreshes its title and origin metadata while keeping the original added date. Saving never pins the item or changes sideboard removal state, and **Remove from Artifacts** deletes only the catalog record — it never touches the source file. Removing an item from Sideboard also leaves its artifact entry in place.
+
+Open the global **Artifacts** screen from the **Artifacts** item in Paseo's sidebar header (with a saved count when the catalog is non-empty) or from the Command Center action **Artifacts: Open artifacts**. The screen has search plus **Group by** (Date, Folder, Workspace) and **Sort** (Newest first, Oldest first, Title A–Z) controls:
+
+- **Date** groups entries by the calendar month they were added to Artifacts.
+- **Folder** groups files and images by their collapsed parent directory, and URL entries under **Links & references**.
+- **Workspace** groups entries by origin workspace and project, or **No workspace**.
+- Search matches the title, path or URL, folder, workspace, project, and branch. Group and sort choices are remembered per device.
+
+Select an entry to see its details: kind, title, previously captured metadata (path or URL, folder, workspace, project and branch, and when it was added), **Copy path** or **Copy URL**, **Open in default browser** for URL entries, **Open in Paseo** for files and images, and **Remove from Artifacts**. **Open in Paseo** appears only while the origin workspace is still available; after the workspace is archived, preview and **Copy path** remain available.
+
+File and image previews are bounded: text files preview as plain text with the first 64 KiB shown, and images up to 5 MB load as inline previews (SVG shows an icon placeholder instead). Larger images show a preview error. If a saved file or image no longer exists on disk, the entry stays in the list with a **Missing** chip, its detail shows a warning, and preview and **Open in Paseo** are disabled while **Copy path** and **Remove from Artifacts** still work.
+
+Artifacts store only references — paths and URLs with the title and origin metadata captured at save time. No files are copied or bundled. Saved pull request and ticket titles are frozen at save time and are not refreshed in the Artifacts screen; open the live URL for current state. The catalog lives on the daemon host at `$PASEO_HOME/plugin-data/paseo-sideboard/artifacts.json` (defaulting to `~/.paseo/plugin-data/paseo-sideboard/artifacts.json` when `PASEO_HOME` is unset) and does not sync across hosts or devices.
 
 ## Ticket metadata prerequisites
 
@@ -64,3 +81,5 @@ Each row shows a compact relative timestamp at the top-right of the title line b
 npm run typecheck
 npm test
 ```
+
+The Artifacts catalog is a host-local JSON file. To reset it, stop the plugin and delete `$PASEO_HOME/plugin-data/paseo-sideboard/artifacts.json`; a malformed catalog is preserved as `artifacts.corrupt-<timestamp>.json` before replacement.
