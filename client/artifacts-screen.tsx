@@ -12,6 +12,7 @@ import {
   copyText,
   Icon,
   Loading,
+  Modal,
   ScrollView,
   TextInput,
   useToast,
@@ -48,6 +49,8 @@ import { formatRelativeTime } from "../shared/time";
 import { useHover } from "./dom";
 
 const WATCH_INPUT = {};
+
+type ToolbarMenu = "group" | "sort";
 
 const GROUP_OPTIONS: readonly { value: ArtifactGroup; label: string }[] = [
   { value: "date", label: "Date" },
@@ -97,7 +100,7 @@ type PreviewState =
 function createStyles(theme: PluginTheme, compact: boolean): Record<string, TextStyle> {
   const colors = theme.colors;
   return {
-    screen: { flex: 1, backgroundColor: colors.surface0 },
+    screen: { flex: 1, position: "relative", backgroundColor: colors.surface0 },
     header: {
       paddingHorizontal: compact ? 14 : 20,
       paddingTop: compact ? 12 : 16,
@@ -139,26 +142,80 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       gap: 8,
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
+      backgroundColor: colors.surface0,
+      zIndex: 60,
     },
     toolbarRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
-    toolbarLabel: {
-      color: colors.foregroundMuted,
-      fontSize: 11,
-      lineHeight: 16,
-      fontWeight: "600",
-      marginRight: 2,
-    },
-    chip: {
-      borderRadius: 999,
+    dropdownWrap: { position: "relative" },
+    compactControlWrap: { flex: 1, minWidth: 0 },
+    controlButton: {
+      height: 30,
+      borderRadius: 7,
       borderWidth: 1,
       borderColor: colors.border,
       backgroundColor: colors.surface1,
       paddingHorizontal: 10,
-      paddingVertical: 5,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      minWidth: 0,
     },
-    chipActive: { borderColor: colors.accent, backgroundColor: colors.surface2 },
-    chipText: { color: colors.foregroundMuted, fontSize: 12, lineHeight: 16, fontWeight: "500" },
-    chipTextActive: { color: colors.foreground, fontWeight: "600" },
+    compactControlButton: { alignSelf: "stretch" },
+    controlButtonPressed: { backgroundColor: colors.surface2, borderColor: colors.accent },
+    controlText: {
+      color: colors.foreground,
+      fontSize: 12,
+      lineHeight: 16,
+      fontWeight: "500",
+      flexShrink: 1,
+    },
+    controlCaret: { color: colors.foregroundMuted, fontSize: 9, lineHeight: 11 },
+    dropdownMenu: {
+      position: "absolute",
+      top: 34,
+      right: 0,
+      minWidth: 160,
+      backgroundColor: colors.surface1,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 9,
+      padding: 4,
+      zIndex: 70,
+      boxShadow: "0 8px 24px rgba(0,0,0,0.25)",
+    },
+    menuItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+      paddingHorizontal: 8,
+      paddingVertical: compact ? 9 : 6,
+      borderRadius: 6,
+    },
+    menuItemSelected: { backgroundColor: colors.surface2 },
+    menuItemPressed: { backgroundColor: colors.surface2 },
+    menuItemText: {
+      color: colors.foreground,
+      fontSize: compact ? 13 : 12.5,
+      lineHeight: 17,
+    },
+    menuItemTextSelected: { color: colors.foreground, fontWeight: "600" },
+    menuItemCheck: { color: colors.accent, fontSize: 12, lineHeight: 14 },
+    menuScrim: {
+      position: "absolute",
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      zIndex: 40,
+      backgroundColor: "transparent",
+    },
+    modalSheetContent: {
+      paddingHorizontal: 8,
+      paddingTop: 6,
+      paddingBottom: 12,
+      gap: 4,
+    },
     body: { flex: 1 },
     wideBody: { flex: 1, flexDirection: "row", minHeight: 0 },
     listPane: { flex: 1, minWidth: 0, borderRightWidth: 1, borderRightColor: colors.border },
@@ -355,6 +412,7 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   const [now, setNow] = useState(() => Date.now());
   const [group, setGroup] = useState<ArtifactGroup>("date");
   const [sort, setSort] = useState<ArtifactSort>("newest");
+  const [openMenu, setOpenMenu] = useState<ToolbarMenu | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [saveEpoch, setSaveEpoch] = useState(0);
   const touchedGroupRef = useRef(false);
@@ -386,6 +444,20 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
       live = false;
     };
   }, [checkMissing, entries]);
+
+  useEffect(() => {
+    if (openMenu === null) return;
+    const target = globalThis as {
+      addEventListener?: (type: string, fn: (event: { key?: string }) => void) => void;
+      removeEventListener?: (type: string, fn: (event: { key?: string }) => void) => void;
+    };
+    if (target.addEventListener === undefined) return;
+    const onKeyDown = (event: { key?: string }) => {
+      if (event.key === "Escape") setOpenMenu(null);
+    };
+    target.addEventListener("keydown", onKeyDown);
+    return () => target.removeEventListener?.("keydown", onKeyDown);
+  }, [openMenu]);
 
   const settingsStatus = settings.status;
   const settingsValues = settings.status === "ready" ? settings.values : null;
@@ -481,6 +553,16 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
     setSort(next);
   };
 
+  const chooseGroup = (next: ArtifactGroup) => {
+    changeGroup(next);
+    setOpenMenu(null);
+  };
+
+  const chooseSort = (next: ArtifactSort) => {
+    changeSort(next);
+    setOpenMenu(null);
+  };
+
   const toggleGroup = (id: string) => {
     setCollapsedGroups((prev) => {
       const next = new Set(prev);
@@ -544,6 +626,8 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   }
 
   const hasQuery = query.trim().length > 0;
+  const groupLabel = GROUP_OPTIONS.find((option) => option.value === group)?.label ?? "Date";
+  const sortLabel = SORT_OPTIONS.find((option) => option.value === sort)?.label ?? "Newest first";
   const list = (
     <ArtifactList
       theme={theme}
@@ -617,28 +701,64 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
       </View>
       <View style={styles.toolbar}>
         <View style={styles.toolbarRow}>
-          <Text style={styles.toolbarLabel}>Group by</Text>
-          {GROUP_OPTIONS.map((option) => (
-            <Chip
-              key={option.value}
-              label={option.label}
-              selected={group === option.value}
-              styles={styles}
-              onPress={() => changeGroup(option.value)}
-            />
-          ))}
-        </View>
-        <View style={styles.toolbarRow}>
-          <Text style={styles.toolbarLabel}>Sort</Text>
-          {SORT_OPTIONS.map((option) => (
-            <Chip
-              key={option.value}
-              label={option.label}
-              selected={sort === option.value}
-              styles={styles}
-              onPress={() => changeSort(option.value)}
-            />
-          ))}
+          <View style={[styles.dropdownWrap, compact && styles.compactControlWrap]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Group by, ${groupLabel}`}
+              accessibilityState={{ expanded: openMenu === "group" }}
+              aria-expanded={openMenu === "group"}
+              onPress={() => setOpenMenu(openMenu === "group" ? null : "group")}
+              style={({ pressed }) => [
+                styles.controlButton,
+                compact && styles.compactControlButton,
+                pressed && styles.controlButtonPressed,
+              ]}
+            >
+              <Text numberOfLines={1} style={styles.controlText}>
+                Group: {groupLabel}
+              </Text>
+              <Text style={styles.controlCaret}>▾</Text>
+            </Pressable>
+            {!compact && openMenu === "group" ? (
+              <View style={styles.dropdownMenu}>
+                <OptionMenu
+                  items={GROUP_OPTIONS}
+                  value={group}
+                  onSelect={chooseGroup}
+                  styles={styles}
+                />
+              </View>
+            ) : null}
+          </View>
+          <View style={[styles.dropdownWrap, compact && styles.compactControlWrap]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Sort by, ${sortLabel}`}
+              accessibilityState={{ expanded: openMenu === "sort" }}
+              aria-expanded={openMenu === "sort"}
+              onPress={() => setOpenMenu(openMenu === "sort" ? null : "sort")}
+              style={({ pressed }) => [
+                styles.controlButton,
+                compact && styles.compactControlButton,
+                pressed && styles.controlButtonPressed,
+              ]}
+            >
+              <Text numberOfLines={1} style={styles.controlText}>
+                Sort: {sortLabel}
+              </Text>
+              <Text style={styles.controlCaret}>▾</Text>
+            </Pressable>
+            {!compact && openMenu === "sort" ? (
+              <View style={styles.dropdownMenu}>
+                <OptionMenu
+                  items={SORT_OPTIONS}
+                  value={sort}
+                  onSelect={chooseSort}
+                  styles={styles}
+                />
+              </View>
+            ) : null}
+          </View>
         </View>
       </View>
       {compact ? (
@@ -658,31 +778,96 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
           <ScrollView style={styles.detailPane}>{detail}</ScrollView>
         </View>
       )}
+      {compact ? (
+        <>
+          <Modal
+            title="Group by"
+            open={openMenu === "group"}
+            onOpenChange={(open) => {
+              if (!open) setOpenMenu(null);
+            }}
+          >
+            <Modal.Content contentContainerStyle={styles.modalSheetContent}>
+              <OptionMenu
+                items={GROUP_OPTIONS}
+                value={group}
+                onSelect={chooseGroup}
+                styles={styles}
+              />
+            </Modal.Content>
+          </Modal>
+          <Modal
+            title="Sort"
+            open={openMenu === "sort"}
+            onOpenChange={(open) => {
+              if (!open) setOpenMenu(null);
+            }}
+          >
+            <Modal.Content contentContainerStyle={styles.modalSheetContent}>
+              <OptionMenu
+                items={SORT_OPTIONS}
+                value={sort}
+                onSelect={chooseSort}
+                styles={styles}
+              />
+            </Modal.Content>
+          </Modal>
+        </>
+      ) : null}
+      {openMenu !== null && !compact ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close menu"
+          onPress={() => setOpenMenu(null)}
+          style={styles.menuScrim}
+        />
+      ) : null}
     </View>
   );
 }
 
-function Chip({
-  label,
-  selected,
+interface OptionItem<Value extends string> {
+  readonly value: Value;
+  readonly label: string;
+}
+
+function OptionMenu<Value extends string>({
+  items,
+  value,
+  onSelect,
   styles,
-  onPress,
 }: {
-  label: string;
-  selected: boolean;
+  items: readonly OptionItem<Value>[];
+  value: Value;
+  onSelect: (value: Value) => void;
   styles: Record<string, TextStyle>;
-  onPress: () => void;
 }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={[styles.chip, selected && styles.chipActive]}
-    >
-      <Text style={[styles.chipText, selected && styles.chipTextActive]}>{label}</Text>
-    </Pressable>
+    <>
+      {items.map((item) => {
+        const selected = item.value === value;
+        return (
+          <Pressable
+            key={item.value}
+            accessibilityRole="menuitem"
+            accessibilityLabel={item.label}
+            accessibilityState={{ selected }}
+            aria-selected={selected}
+            onPress={() => onSelect(item.value)}
+            style={({ pressed }) => [
+              styles.menuItem,
+              selected && styles.menuItemSelected,
+              pressed && styles.menuItemPressed,
+            ]}
+          >
+            <Text style={[styles.menuItemText, selected && styles.menuItemTextSelected]}>
+              {item.label}
+            </Text>
+            {selected ? <Text style={styles.menuItemCheck}>✓</Text> : null}
+          </Pressable>
+        );
+      })}
+    </>
   );
 }
 
