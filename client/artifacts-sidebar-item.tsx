@@ -12,7 +12,7 @@ export function ArtifactsSidebarItem({ theme, currentScreen, openScreen }: Plugi
   const [count, setCount] = useState<number | null>(null);
 
   useSubscription(artifactsWatch, WATCH_INPUT, (event) => {
-    setCount(event.entries.length);
+    setCount(event.entries.filter((entry) => entry.archivedAt === null).length);
   });
 
   return (
@@ -24,7 +24,7 @@ export function ArtifactsSidebarItem({ theme, currentScreen, openScreen }: Plugi
       trailing={
         count !== null && count > 0 ? (
           <Text
-            accessibilityLabel={`${count} saved ${count === 1 ? "artifact" : "artifacts"}`}
+            accessibilityLabel={`${count} active ${count === 1 ? "artifact" : "artifacts"}`}
             style={{
               color: theme.colors.foregroundMuted,
               fontSize: 11,
