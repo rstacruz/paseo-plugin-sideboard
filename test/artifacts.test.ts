@@ -664,26 +664,21 @@ async function main() {
       groupArtifacts(entries, { group: "date", sort: "newest", query: "   " }).length,
       2,
     );
+    const archivedEntry = makeEntry({
+      key: "file:/tmp/archived.md",
+      kind: "file",
+      title: "Archived",
+      path: "/tmp/archived.md",
+      archivedAt: T1,
+    });
     assert.deepEqual(
-      groupArtifacts([...entries, makeEntry({
-        key: "file:/tmp/archived.md",
-        kind: "file",
-        title: "Archived",
-        path: "/tmp/archived.md",
-        archivedAt: T1,
-      })], { group: "folder", sort: "newest" }).flatMap((section) =>
-        section.entries.map((entry) => entry.key),
-      ).sort(),
+      groupArtifacts([...entries, archivedEntry], { group: "folder", sort: "newest" })
+        .flatMap((section) => section.entries.map((entry) => entry.key))
+        .sort(),
       entries.map((entry) => entry.key).sort(),
     );
     const withArchived = groupArtifacts(
-      [...entries, makeEntry({
-        key: "file:/tmp/archived.md",
-        kind: "file",
-        title: "Archived",
-        path: "/tmp/archived.md",
-        archivedAt: T1,
-      })],
+      [...entries, archivedEntry],
       { group: "folder", sort: "newest", showArchived: true },
     );
     assert.equal(
