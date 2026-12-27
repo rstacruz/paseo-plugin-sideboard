@@ -14,7 +14,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Platform, Pressable, Text, View } from "react-native";
 import { z } from "zod";
 import {
-  artifactRemove,
+  artifactArchive,
   artifactSave,
   artifactsWatch,
   sideboardPrefsSettings,
@@ -312,7 +312,7 @@ function SideboardList({
     );
   const refreshSideboard = useRpc(sideboardRefresh);
   const saveArtifact = useRpc(artifactSave);
-  const removeArtifact = useRpc(artifactRemove);
+  const archiveArtifact = useRpc(artifactArchive);
   const [savedArtifactKeys, setSavedArtifactKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -335,7 +335,11 @@ function SideboardList({
     }
   });
   useSubscription(artifactsWatch, {}, (event) => {
-    setSavedArtifactKeys(new Set(event.entries.map((entry) => entry.key)));
+    setSavedArtifactKeys(
+      new Set(
+        event.entries.flatMap((entry) => (entry.archivedAt === null ? [entry.key] : [])),
+      ),
+    );
   });
 
   const prefs = useSettings(sideboardPrefsSettings);
@@ -484,7 +488,7 @@ function SideboardList({
 
   const removeFromArtifacts = useCallback(
     (key: string) => {
-      void removeArtifact({ key }).then(
+      void archiveArtifact({ key }).then(
         (result) => {
           if (result.ok) toast.show("Removed bookmark");
           else toast.error("Couldn't remove bookmark");
@@ -495,7 +499,7 @@ function SideboardList({
         },
       );
     },
-    [removeArtifact, toast],
+    [archiveArtifact, toast],
   );
 
   const remove = useCallback((target: MenuTarget) => {
