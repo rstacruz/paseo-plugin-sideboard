@@ -299,11 +299,12 @@ function compareGroups(
 /** Filter, group, sort artifacts; groups follow the entry sort key */
 export function groupArtifacts(
   entries: readonly ArtifactEntry[],
-  options: { group: ArtifactGroup; sort: ArtifactSort; query?: string },
+  options: { group: ArtifactGroup; sort: ArtifactSort; query?: string; showArchived?: boolean },
 ): ArtifactGroupSection[] {
   const query = options.query ?? "";
   const buckets = new Map<string, ArtifactEntry[]>();
   for (const entry of entries) {
+    if (options.showArchived !== true && entry.archivedAt !== null) continue;
     if (!artifactMatchesQuery(entry, query)) continue;
     const label = artifactGroupLabel(entry, options.group);
     const bucket = buckets.get(label);

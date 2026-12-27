@@ -109,6 +109,7 @@ export const artifactEntrySchema = z.object({
   folder: z.string().nullable(),
   origin: artifactOriginSchema,
   addedAt: z.string(),
+  archivedAt: z.string().nullable().default(null),
 });
 export type ArtifactEntry = z.output<typeof artifactEntrySchema>;
 
@@ -139,6 +140,18 @@ export const artifactSave = defineRpc({
 
 export const artifactRemove = defineRpc({
   name: "artifacts.remove",
+  input: z.object({ key: z.string() }),
+  output: z.object({ ok: z.boolean() }),
+});
+
+export const artifactArchive = defineRpc({
+  name: "artifacts.archive",
+  input: z.object({ key: z.string() }),
+  output: z.object({ ok: z.boolean() }),
+});
+
+export const artifactRestore = defineRpc({
+  name: "artifacts.restore",
   input: z.object({ key: z.string() }),
   output: z.object({ ok: z.boolean() }),
 });

@@ -2,7 +2,9 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { ArtifactsStore } from "./server/artifacts-store";
 import { SideboardIndexRegistry } from "./server/sideboard-index";
 import {
+  artifactArchive,
   artifactRemove,
+  artifactRestore,
   artifactSave,
   artifactsCheck,
   artifactsWatch,
@@ -53,6 +55,10 @@ export default function contribute(server: PluginServerContext) {
   });
 
   server.handle(artifactSave, ({ candidate }) => artifacts.save(candidate));
+
+  server.handle(artifactArchive, ({ key }) => artifacts.archive(key));
+
+  server.handle(artifactRestore, ({ key }) => artifacts.restore(key));
 
   server.handle(artifactRemove, ({ key }) => artifacts.remove(key));
 

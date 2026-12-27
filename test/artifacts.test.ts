@@ -6,7 +6,9 @@ import path from "node:path";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import contribute from "../index.server";
 import {
+  artifactArchive,
   artifactRemove,
+  artifactRestore,
   artifactSave,
   artifactsCheck,
 } from "../shared/contract";
@@ -100,6 +102,7 @@ function makeEntry(
     folder: fileKind ? "~/tmp" : null,
     origin: ORIGIN,
     addedAt: T1,
+    archivedAt: null,
     ...overrides,
   };
   return entry;
@@ -291,6 +294,7 @@ async function main() {
     });
     assert.equal(legacyEntry.origin.workspaceDirectory, null);
     assert.equal(legacyEntry.origin.projectRootPath, null);
+    assert.equal(legacyEntry.archivedAt, null);
   }
 
   {
@@ -660,6 +664,34 @@ async function main() {
       groupArtifacts(entries, { group: "date", sort: "newest", query: "   " }).length,
       2,
     );
+    assert.deepEqual(
+      groupArtifacts([...entries, makeEntry({
+        key: "file:/tmp/archived.md",
+        kind: "file",
+        title: "Archived",
+        path: "/tmp/archived.md",
+        archivedAt: T1,
+      })], { group: "folder", sort: "newest" }).flatMap((section) =>
+        section.entries.map((entry) => entry.key),
+      ).sort(),
+      entries.map((entry) => entry.key).sort(),
+    );
+    const withArchived = groupArtifacts(
+      [...entries, makeEntry({
+        key: "file:/tmp/archived.md",
+        kind: "file",
+        title: "Archived",
+        path: "/tmp/archived.md",
+        archivedAt: T1,
+      })],
+      { group: "folder", sort: "newest", showArchived: true },
+    );
+    assert.equal(
+      withArchived.some((section) =>
+        section.entries.some((entry) => entry.key === "file:/tmp/archived.md"),
+      ),
+      true,
+    );
   }
 
   const dir = await mkdtemp(path.join(tmpdir(), "sideboard-artifacts-"));
@@ -876,6 +908,74 @@ async function main() {
         workspaceDirectory: null,
         projectRootPath: null,
       });
+      assert.equal(legacyStore.snapshot()[0]?.archivedAt, null);
+    }
+
+    {
+      const archivePath = path.join(dir, "archive", "artifacts.json");
+      const archivedFile = path.join(dir, "archived.md");
+      await writeFile(archivedFile, "archive content");
+      const key = `file:${archivedFile}`;
+      const store = new ArtifactsStore({ filePath: archivePath, now: () => new Date(T1) });
+      const events: ArtifactEntry[][] = [];
+      const offArchive = store.subscribe((entries) => events.push(entries));
+      await store.save(makeCandidate({ kind: "file", title: "Archived", path: archivedFile }));
+      assert.equal(store.snapshot()[0].archivedAt, null);
+      events.length = 0;
+
+      assert.deepEqual(await store.archive("file:/missing"), { ok: true });
+      assert.deepEqual(await store.restore("file:/missing"), { ok: true });
+      assert.equal(events.length, 0);
+
+      assert.deepEqual(await store.archive(key), { ok: true });
+      assert.equal(store.snapshot()[0].archivedAt, T1);
+      assert.equal(events.length, 1);
+      assert.equal(
+        JSON.parse(await readFile(archivePath, "utf8")).entries[0].archivedAt,
+        T1,
+      );
+      assert.deepEqual(await store.archive(key), { ok: true });
+      assert.equal(events.length, 1);
+
+      const reloaded = new ArtifactsStore({
+        filePath: archivePath,
+        now: () => new Date(T2),
+      });
+      assert.equal(reloaded.snapshot()[0].archivedAt, T1);
+      const reloadEvents: ArtifactEntry[][] = [];
+      const offReload = reloaded.subscribe((entries) => reloadEvents.push(entries));
+
+      assert.deepEqual(await reloaded.restore(key), { ok: true });
+      assert.equal(reloaded.snapshot()[0].archivedAt, null);
+      assert.equal(reloadEvents.length, 1);
+      assert.equal(
+        new ArtifactsStore({ filePath: archivePath }).snapshot()[0].archivedAt,
+        null,
+      );
+      assert.deepEqual(await reloaded.restore(key), { ok: true });
+      assert.equal(reloadEvents.length, 1);
+
+      assert.deepEqual(await reloaded.archive(key), { ok: true });
+      assert.equal(reloaded.snapshot()[0].archivedAt, T2);
+      assert.equal(reloadEvents.length, 2);
+
+      assert.deepEqual(
+        await reloaded.save(
+          makeCandidate({ kind: "file", title: "Restored title", path: archivedFile }),
+        ),
+        { ok: true, key, alreadySaved: true },
+      );
+      assert.equal(reloaded.snapshot()[0].addedAt, T1);
+      assert.equal(reloaded.snapshot()[0].archivedAt, null);
+      assert.equal(reloaded.snapshot()[0].title, "Restored title");
+      assert.equal(reloadEvents.length, 3);
+
+      assert.deepEqual(await reloaded.archive(key), { ok: true });
+      assert.deepEqual(await reloaded.remove(key), { ok: true });
+      assert.deepEqual(reloaded.snapshot(), []);
+      assert.deepEqual(new ArtifactsStore({ filePath: archivePath }).snapshot(), []);
+      offReload();
+      offArchive();
     }
 
     {
@@ -943,6 +1043,8 @@ async function main() {
         for (const name of [
           "artifacts.watch",
           "artifacts.save",
+          "artifacts.archive",
+          "artifacts.restore",
           "artifacts.remove",
           "artifacts.check",
         ]) {
@@ -1004,6 +1106,34 @@ async function main() {
         );
 
         assert.deepEqual(
+          artifactArchive.output.parse(
+            await invokeHandler(
+              handlers,
+              "artifacts.archive",
+              { key: `file:${sourcePath}` },
+              { paseo: {} },
+            ),
+          ),
+          { ok: true },
+        );
+        assert.equal(pushed.length, 3);
+        assert.equal(typeof pushed[2].entries[0].archivedAt, "string");
+
+        assert.deepEqual(
+          artifactRestore.output.parse(
+            await invokeHandler(
+              handlers,
+              "artifacts.restore",
+              { key: `file:${sourcePath}` },
+              { paseo: {} },
+            ),
+          ),
+          { ok: true },
+        );
+        assert.equal(pushed.length, 4);
+        assert.equal(pushed[3].entries[0].archivedAt, null);
+
+        assert.deepEqual(
           artifactRemove.output.parse(
             await invokeHandler(
               handlers,
@@ -1014,8 +1144,8 @@ async function main() {
           ),
           { ok: true },
         );
-        assert.equal(pushed.length, 3);
-        assert.deepEqual(pushed[2], { entries: [] });
+        assert.equal(pushed.length, 5);
+        assert.deepEqual(pushed[4], { entries: [] });
 
         controller.abort();
         const secondPath = path.join(dir, "handler-2.md");
@@ -1029,7 +1159,7 @@ async function main() {
           ),
         );
         assert.equal(afterAbort.ok, true);
-        assert.equal(pushed.length, 3);
+        assert.equal(pushed.length, 5);
         if (watchCleanup instanceof Function) (watchCleanup as () => void)();
       } finally {
         await cleanup();
