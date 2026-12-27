@@ -8,7 +8,7 @@ Sideboard is a Paseo plugin that adds a sidebar panel listing pull requests, tic
 
 ## Install
 
-Requires a Paseo app newer than 0.19.2.
+Requires Paseo 0.22.4 or newer.
 
 Install from a local checkout:
 
@@ -54,6 +54,8 @@ Each section shows up to six entries by default (pinned entries first), with a *
 Each row shows a compact relative timestamp at the top-right of the title line based on its last activity in the conversation (for example `just now`, `30m`, `2h`, `2d`, or a short date). Pinned rows place their pin icon immediately to the left of the timestamp, with the blue Bookmark icon beside it when the item is bookmarked.
 
 ## Artifacts
+
+![Artifacts screen](assets/screenshot-artifacts.png)
 
 **Artifacts** is a host-wide catalog of bookmarked references, reachable without a workspace. Bookmark a file, image, link, pull request, or ticket from its Sideboard menu with **Bookmark artifact**; the menu item becomes **Remove bookmark** once that item is an active catalog entry. Bookmarking the same item again refreshes its title and origin metadata while keeping the original added date. Bookmarking shows the toast **Bookmarked artifact** (or **Couldn't bookmark artifact** on failure), and **Remove bookmark** shows **Removed bookmark** (or **Couldn't remove bookmark**). Bookmarking never pins the item or changes sideboard removal state. **Remove bookmark** archives the catalog entry instead of removing it permanently: the catalog retains it as archived, and the source file is never touched. Bookmarking an archived entry restores it to active. Removing an item from Sideboard also leaves its artifact entry in place.
 

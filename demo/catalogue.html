@@ -102,6 +102,75 @@
   .frame .shot { position: absolute; right: 120px; top: 50%; transform: translateY(-50%) scale(1.3); transform-origin: center right; }
   .frame .panel { border-radius: 18px; box-shadow: 0 40px 90px rgba(0, 0, 0, .55), 0 8px 24px rgba(0, 0, 0, .45); }
   .frame .showmore { margin: 0; }
+  .frame.artifacts .copy { left: 72px; width: 400px; }
+  .frame.artifacts .eyebrow { font-size: 18px; gap: 12px; }
+  .frame.artifacts .eyebrow .tile-ic { width: 38px; height: 38px; border-radius: 10px; }
+  .frame.artifacts .eyebrow .tile-ic svg { width: 20px; height: 20px; }
+  .frame.artifacts h2 { font-size: 46px; margin-top: 22px; }
+  .frame.artifacts .lede { font-size: 19px; margin-top: 18px; max-width: 380px; }
+  .frame.artifacts .shot { left: auto; right: 72px; top: 88px; width: 960px; height: 824px; transform: none; }
+  .frame.artifacts .artifacts-screen { width: 960px; height: 824px; border-radius: 18px; box-shadow: 0 40px 90px rgba(0, 0, 0, .55), 0 8px 24px rgba(0, 0, 0, .45); }
+
+
+  :root {
+    color-scheme: dark;
+    --surface0: #0f1013;
+    --surface1: #17181c;
+    --surface2: #202127;
+    --border: #2a2a30;
+    --fg: #f2f2f3;
+    --muted: #9c9ca3;
+    --accent: #7aa2f7;
+    --accent-fg: #0f1013;
+    --warning: #e3a008;
+  }
+  * { box-sizing: border-box; }
+  .artifacts-screen {
+    width: 100%; height: 100%; background: var(--surface0); border: 1px solid var(--border);
+    border-radius: 14px; overflow: hidden; display: flex; flex-direction: column;
+    color: var(--fg); position: relative;
+  }
+  .as-header { padding: 16px 20px 10px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--border); }
+  .as-title { color: var(--fg); font-size: 24px; line-height: 30px; font-weight: 700; margin: 0; }
+  .as-search { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface1); color: var(--muted); }
+  .as-search span { flex: 1; font-size: 13px; line-height: 18px; color: var(--muted); }
+  .as-toolbar { padding: 10px 20px; display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--border); position: relative; z-index: 5; }
+  .as-control { height: 30px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface1); padding: 0 10px; display: flex; align-items: center; gap: 8px; color: var(--fg); }
+  .as-control .label { font-size: 12px; line-height: 16px; font-weight: 500; flex: 1; white-space: nowrap; }
+  .as-control svg { color: var(--muted); }
+  .as-filter-wrap { position: relative; }
+  .as-filter-btn { width: 30px; height: 30px; display: grid; place-items: center; color: var(--muted); }
+  .as-filter-btn.active { color: var(--accent); }
+  .as-filter-menu { position: absolute; top: 34px; right: 0; min-width: 200px; background: var(--surface1); border: 1px solid var(--border); border-radius: 9px; padding: 4px; z-index: 70; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+  .as-filter-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; }
+  .as-filter-row .label { color: var(--fg); font-size: 12.5px; line-height: 17px; flex: 1; }
+  .as-filter-row .count { color: var(--muted); font-size: 12px; line-height: 16px; font-weight: 500; }
+  .as-switch { width: 34px; height: 20px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface2); padding: 2px; display: flex; align-items: center; justify-content: flex-start; }
+  .as-switch.on { border-color: var(--accent); background: var(--accent); justify-content: flex-end; }
+  .as-switch .knob { width: 14px; height: 14px; border-radius: 7px; background: var(--muted); }
+  .as-switch.on .knob { background: var(--accent-fg); }
+  .as-body { flex: 1; padding: 12px 20px 32px; overflow: hidden; }
+  .as-shelf { margin-bottom: 20px; }
+  .as-group-header { display: flex; align-items: center; gap: 8px; padding: 4px 4px 8px; color: var(--muted); }
+  .as-group-icon { display: grid; place-items: center; }
+  .as-group-icon svg { width: 15px; height: 15px; }
+  .as-group-label { font-size: 12px; line-height: 16px; font-weight: 600; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .as-group-detail { font-weight: 400; }
+  .as-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+  .as-card { position: relative; border: 1px solid var(--border); border-radius: 12px; background: var(--surface1); padding: 12px; }
+  .as-card-top { display: flex; align-items: center; justify-content: space-between; min-height: 20px; color: var(--muted); }
+  .as-card-eyebrow-row { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 8px; }
+  .as-card-eyebrow { color: var(--muted); font-size: 11px; line-height: 16px; font-weight: 600; flex-shrink: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .as-chip { border-radius: 999px; border: 1px solid var(--border); background: var(--surface2); padding: 1px 6px; color: var(--muted); font-size: 10px; line-height: 13px; font-weight: 600; flex-shrink: 0; }
+  .as-card-title { color: var(--fg); font-size: 13.5px; line-height: 18px; font-weight: 600; margin: 4px 0 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; text-wrap: balance; }
+  .as-card-meta { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--border); }
+  .as-card-meta-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .as-card-meta-location { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--muted); }
+  .as-card-meta-location .meta-ic { display: grid; place-items: center; }
+  .as-card-meta-location .meta-ic svg { width: 12px; height: 12px; }
+  .as-card-meta-text { color: var(--muted); font-size: 11px; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .as-card-time { color: var(--muted); font-size: 11px; line-height: 15px; flex-shrink: 0; }
+  .as-menu-btn { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--muted); background: transparent; border: 0; padding: 0; }
 
 </style>
 </head>
@@ -281,6 +350,310 @@
       <div class="main"><div class="t1"><span class="title">Learn React</span><span class="time">5h</span></div><div class="sub">react.dev/learn</div></div>
     </div>
     <button class="showmore" type="button">Show more (7)</button>
+  </div>
+    </div>
+  </section>
+
+  <!-- Frame: artifacts -->
+  <section class="frame artifacts" id="artifacts">
+    <div class="copy">
+      <p class="eyebrow"><span class="tile-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></span><strong>Artifacts</strong><span>bookmarks across Paseo workspaces</span></p>
+      <h2>Everything you saved, in one catalog</h2>
+      <p class="lede">Bookmark files, images, links, pull requests, and tickets from any conversation. Find them across workspaces by folder, workspace, or date.</p>
+    </div>
+    <div class="shot">
+      <div class="artifacts-screen" role="img" aria-label="Artifacts screen showing grouped artifact cards">
+    <div class="as-header">
+      <h1 class="as-title">Artifacts</h1>
+      <div class="as-search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg><span>Search title, path, folder, workspace…</span></div>
+    </div>
+    <div class="as-toolbar">
+      <div class="as-control"><span class="label">Group: Folder</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div>
+      <div class="as-control"><span class="label">Sort: Newest first</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div>
+      <div class="as-filter-wrap">
+        <div class="as-filter-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg></div>
+        
+      </div>
+    </div>
+    <div class="as-body">
+    <section class="as-shelf">
+      <div class="as-group-header">
+        <span class="as-group-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="as-group-label">design<span class="as-group-detail"> in /home/user/projects/mobile-app</span></span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+      </div>
+      <div class="as-grid">
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for Profile header"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">PNG</span></div>
+        <h3 class="as-card-title">Profile header</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">Auth refactor</span></div>
+          
+        </div><span class="as-card-time">29m</span></div>
+      </article>
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for Onboarding screen"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">PNG</span></div>
+        <h3 class="as-card-title">Onboarding screen</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">Auth refactor</span></div>
+          
+        </div><span class="as-card-time">33m</span></div>
+      </article>
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for Settings dark"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">PNG</span></div>
+        <h3 class="as-card-title">Settings dark</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">Auth refactor</span></div>
+          
+        </div><span class="as-card-time">33m</span></div>
+      </article>
+      </div>
+    </section>
+    <section class="as-shelf">
+      <div class="as-group-header">
+        <span class="as-group-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="as-group-label">docs<span class="as-group-detail"> in /home/user/projects/mobile-app</span></span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+      </div>
+      <div class="as-grid">
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for API design"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">Markdown</span></div>
+        <h3 class="as-card-title">API design</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">Auth refactor</span></div>
+          
+        </div><span class="as-card-time">1h</span></div>
+      </article>
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for Onboarding guide"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">Markdown</span></div>
+        <h3 class="as-card-title">Onboarding guide</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">Auth refactor</span></div>
+          
+        </div><span class="as-card-time">1h</span></div>
+      </article>
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for Release checklist"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">Markdown</span></div>
+        <h3 class="as-card-title">Release checklist</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">Auth refactor</span></div>
+          
+        </div><span class="as-card-time">4h</span></div>
+      </article>
+      </div>
+    </section>
+    <section class="as-shelf">
+      <div class="as-group-header">
+        <span class="as-group-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>
+        <span class="as-group-label">Links &amp; references</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+      </div>
+      <div class="as-grid">
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for CSS gap"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">developer.mozilla.org</span></div>
+        <h3 class="as-card-title">CSS gap</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">acme/mobile-app</span></div>
+          
+        </div><span class="as-card-time">2h</span></div>
+      </article>
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for fix: align sidebar icons and spacing"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">GitHub</span></div>
+        <h3 class="as-card-title">fix: align sidebar icons and spacing</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">acme/mobile-app</span></div>
+          
+        </div><span class="as-card-time">2h</span></div>
+      </article>
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for Fix flaky login redirect test"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">Linear</span></div>
+        <h3 class="as-card-title">Fix flaky login redirect test</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">acme/mobile-app</span></div>
+          
+        </div><span class="as-card-time">3h</span></div>
+      </article>
+      </div>
+    </section>
+    </div>
+  </div>
+    </div>
+  </section>
+
+  <!-- Frame: artifacts-archive -->
+  <section class="frame artifacts" id="artifacts-archive">
+    <div class="copy">
+      <p class="eyebrow"><span class="tile-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></span><strong>Artifacts</strong><span>bookmarks across Paseo workspaces</span></p>
+      <h2>Archive without deleting</h2>
+      <p class="lede">Archived bookmarks stay in the catalog behind Show archived, ready to restore or remove permanently.</p>
+    </div>
+    <div class="shot">
+      <div class="artifacts-screen" role="img" aria-label="Artifacts screen showing grouped artifact cards">
+    <div class="as-header">
+      <h1 class="as-title">Artifacts</h1>
+      <div class="as-search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg><span>Search title, path, folder, workspace…</span></div>
+    </div>
+    <div class="as-toolbar">
+      <div class="as-control"><span class="label">Group: Folder</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div>
+      <div class="as-control"><span class="label">Sort: Newest first</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div>
+      <div class="as-filter-wrap">
+        <div class="as-filter-btn active"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg></div>
+        <div class="as-filter-menu">
+        <div class="as-filter-row">
+          <span class="label">Show archived</span>
+          <span class="count">1</span>
+          <span class="as-switch on"><span class="knob"></span></span>
+        </div>
+      </div>
+      </div>
+    </div>
+    <div class="as-body">
+    <section class="as-shelf">
+      <div class="as-group-header">
+        <span class="as-group-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="as-group-label">design<span class="as-group-detail"> in /home/user/projects/mobile-app</span></span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+      </div>
+      <div class="as-grid">
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for Profile header"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">PNG</span></div>
+        <h3 class="as-card-title">Profile header</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">Auth refactor</span></div>
+          
+        </div><span class="as-card-time">29m</span></div>
+      </article>
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for Onboarding screen"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">PNG</span></div>
+        <h3 class="as-card-title">Onboarding screen</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">Auth refactor</span></div>
+          
+        </div><span class="as-card-time">33m</span></div>
+      </article>
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for Settings dark"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">PNG</span></div>
+        <h3 class="as-card-title">Settings dark</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">Auth refactor</span></div>
+          
+        </div><span class="as-card-time">33m</span></div>
+      </article>
+      </div>
+    </section>
+    <section class="as-shelf">
+      <div class="as-group-header">
+        <span class="as-group-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="as-group-label">docs<span class="as-group-detail"> in /home/user/projects/mobile-app</span></span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+      </div>
+      <div class="as-grid">
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for API design"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">Markdown</span></div>
+        <h3 class="as-card-title">API design</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">Auth refactor</span></div>
+          
+        </div><span class="as-card-time">1h</span></div>
+      </article>
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for Onboarding guide"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">Markdown</span></div>
+        <h3 class="as-card-title">Onboarding guide</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">Auth refactor</span></div>
+          
+        </div><span class="as-card-time">1h</span></div>
+      </article>
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for Release checklist"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">Markdown</span></div>
+        <h3 class="as-card-title">Release checklist</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">Auth refactor</span></div>
+          
+        </div><span class="as-card-time">4h</span></div>
+      </article>
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for Old plan"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">Markdown</span><span class="as-chip">Archived</span></div>
+        <h3 class="as-card-title">Old plan</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">Auth refactor</span></div>
+          
+        </div><span class="as-card-time">Dec 13</span></div>
+      </article>
+      </div>
+    </section>
+    <section class="as-shelf">
+      <div class="as-group-header">
+        <span class="as-group-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>
+        <span class="as-group-label">Links &amp; references</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+      </div>
+      <div class="as-grid">
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for CSS gap"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">developer.mozilla.org</span></div>
+        <h3 class="as-card-title">CSS gap</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">acme/mobile-app</span></div>
+          
+        </div><span class="as-card-time">2h</span></div>
+      </article>
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for fix: align sidebar icons and spacing"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">GitHub</span></div>
+        <h3 class="as-card-title">fix: align sidebar icons and spacing</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">acme/mobile-app</span></div>
+          
+        </div><span class="as-card-time">2h</span></div>
+      </article>
+        <article class="as-card">
+        <button class="as-menu-btn" type="button" aria-label="More actions for Fix flaky login redirect test"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <div class="as-card-top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg></div>
+        <div class="as-card-eyebrow-row"><span class="as-card-eyebrow">Linear</span></div>
+        <h3 class="as-card-title">Fix flaky login redirect test</h3>
+        <div class="as-card-meta"><div class="as-card-meta-lines">
+          <div class="as-card-meta-location"><span class="meta-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></span><span class="as-card-meta-text">acme/mobile-app</span></div>
+          
+        </div><span class="as-card-time">3h</span></div>
+      </article>
+      </div>
+    </section>
+    </div>
   </div>
     </div>
   </section>
