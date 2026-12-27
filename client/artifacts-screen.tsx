@@ -32,7 +32,9 @@ import {
   type ArtifactGroupSection,
 } from "../shared/artifacts";
 import {
+  artifactArchive,
   artifactRemove,
+  artifactRestore,
   artifactsCheck,
   artifactsWatch,
   sideboardPrefsSettings,
@@ -45,6 +47,7 @@ import { formatRelativeTime } from "../shared/time";
 import { asDom, useHover } from "./dom";
 
 const WATCH_INPUT = {};
+const FILTER_BUTTON_ARIA = { "aria-haspopup": "dialog" } as const;
 
 const ROW_MENU_WIDTH = 208;
 const ROW_MENU_ITEM_HEIGHT = 36;
@@ -58,7 +61,14 @@ const CARD_MENU_ICON_SIZE = 15;
 const WEB_TITLE_BALANCE =
   Platform.OS === "web" ? ({ textWrap: "balance" } as TextStyle) : undefined;
 
-type ToolbarMenu = "group" | "sort";
+type ToolbarMenu = "group" | "sort" | "filter";
+
+type ArtifactAction = "archive" | "restore" | "delete";
+
+interface BusyAction {
+  key: string;
+  action: ArtifactAction;
+}
 
 interface PendingOpen {
   entry: ArtifactEntry;
@@ -143,6 +153,13 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
     },
     toolbarRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
     dropdownWrap: { position: "relative" },
+    filterWrap: { position: "relative" },
+    filterButton: {
+      width: 30,
+      height: 30,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     compactControlWrap: { flex: 1, minWidth: 0 },
     controlButton: {
       height: 30,
@@ -179,6 +196,63 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       zIndex: 70,
       boxShadow: "0 8px 24px rgba(0,0,0,0.25)",
     },
+    filterMenu: {
+      position: "absolute",
+      top: 34,
+      right: 0,
+      minWidth: 200,
+      backgroundColor: colors.surface1,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 9,
+      padding: 4,
+      zIndex: 70,
+      boxShadow: "0 8px 24px rgba(0,0,0,0.25)",
+    },
+    filterRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 8,
+      paddingVertical: compact ? 9 : 6,
+      borderRadius: 6,
+    },
+    filterLabel: {
+      color: colors.foreground,
+      fontSize: compact ? 13 : 12.5,
+      lineHeight: 17,
+      flex: 1,
+    },
+    filterCount: {
+      color: colors.foregroundMuted,
+      fontSize: 12,
+      lineHeight: 16,
+      fontWeight: "500",
+    },
+    switchTrack: {
+      width: 34,
+      height: 20,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface2,
+      padding: 2,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "flex-start",
+    },
+    switchTrackOn: {
+      borderColor: colors.accent,
+      backgroundColor: colors.accent,
+      justifyContent: "flex-end",
+    },
+    switchKnob: {
+      width: 14,
+      height: 14,
+      borderRadius: 7,
+      backgroundColor: colors.foregroundMuted,
+    },
+    switchKnobOn: { backgroundColor: colors.accentForeground },
     menuItem: {
       flexDirection: "row",
       alignItems: "center",
@@ -323,6 +397,21 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       lineHeight: 13,
       fontWeight: "600",
     },
+    archivedChip: {
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface2,
+      paddingHorizontal: 6,
+      paddingVertical: 1,
+      flexShrink: 0,
+    },
+    archivedChipText: {
+      color: colors.foregroundMuted,
+      fontSize: 10,
+      lineHeight: 13,
+      fontWeight: "600",
+    },
     cardTitle: {
       color: colors.foreground,
       fontSize: 13.5,
@@ -389,7 +478,11 @@ function createStyles(theme: PluginTheme, compact: boolean): Record<string, Text
       paddingVertical: 7,
     },
     buttonText: { color: colors.foreground, fontSize: 12, lineHeight: 16, fontWeight: "500" },
+    destructiveButton: { borderColor: colors.statusDanger, backgroundColor: colors.statusDanger },
+    destructiveButtonText: { color: colors.accentForeground },
     disabledButton: { opacity: 0.5 },
+    confirmText: { color: colors.foreground, fontSize: 13, lineHeight: 19 },
+    confirmActions: { flexDirection: "row", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" },
     emptyState: {
       alignItems: "center",
       justifyContent: "center",
@@ -419,6 +512,8 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   const styles = useMemo(() => createStyles(theme, compact), [theme, compact]);
   const toast = useToast();
   const checkMissing = useRpc(artifactsCheck);
+  const archiveArtifact = useRpc(artifactArchive);
+  const restoreArtifact = useRpc(artifactRestore);
   const removeArtifact = useRpc(artifactRemove);
   const settings = useSettings(sideboardPrefsSettings);
 
@@ -427,10 +522,12 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   const [query, setQuery] = useState("");
   const [pendingOpen, setPendingOpen] = useState<PendingOpen | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
-  const [removingKey, setRemovingKey] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState<BusyAction | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ArtifactEntry | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [group, setGroup] = useState<ArtifactGroup>("folder");
   const [sort, setSort] = useState<ArtifactSort>("newest");
+  const [showArchived, setShowArchived] = useState(false);
   const [openMenu, setOpenMenu] = useState<ToolbarMenu | null>(null);
   const [rowMenu, setRowMenu] = useState<{ key: string; x: number; y: number } | null>(null);
   const [screenSize, setScreenSize] = useState({ width: 0, height: 0 });
@@ -558,9 +655,14 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
     if (!entries.some((entry) => entry.key === rowMenu.key)) setRowMenu(null);
   }, [entries, rowMenu]);
 
+  useEffect(() => {
+    if (deleteTarget === null || entries === null) return;
+    if (!entries.some((entry) => entry.key === deleteTarget.key)) setDeleteTarget(null);
+  }, [entries, deleteTarget]);
+
   const sections = useMemo(
-    () => (entries === null ? [] : groupArtifacts(entries, { group, sort, query })),
-    [entries, group, sort, query],
+    () => (entries === null ? [] : groupArtifacts(entries, { group, sort, query, showArchived })),
+    [entries, group, sort, query, showArchived],
   );
 
   const rowMenuEntry = useMemo(
@@ -673,27 +775,72 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
     [compact],
   );
 
-  const onRemove = useCallback(
+  const archiveEntry = useCallback(
     (entry: ArtifactEntry) => {
-      if (removingKey !== null) return;
-      setRemovingKey(entry.key);
-      void removeArtifact({ key: entry.key })
+      if (busyAction !== null) return;
+      setBusyAction({ key: entry.key, action: "archive" });
+      void archiveArtifact({ key: entry.key })
         .then(
           (result) => {
             if (result.ok) {
-              toast.show("Removed from artifacts");
+              toast.show("Archived artifact");
+              setRowMenu((current) => (current?.key === entry.key ? null : current));
             } else {
-              toast.error("Couldn't remove from artifacts");
+              toast.error("Couldn't archive artifact");
             }
           },
           () => {
-            toast.error("Couldn't remove from artifacts");
+            toast.error("Couldn't archive artifact");
           },
         )
-        .finally(() => setRemovingKey(null));
+        .finally(() => setBusyAction(null));
     },
-    [removingKey, removeArtifact, toast],
+    [archiveArtifact, busyAction, toast],
   );
+
+  const restoreEntry = useCallback(
+    (entry: ArtifactEntry) => {
+      if (busyAction !== null) return;
+      setBusyAction({ key: entry.key, action: "restore" });
+      void restoreArtifact({ key: entry.key })
+        .then(
+          (result) => {
+            if (result.ok) {
+              toast.show("Restored artifact");
+              setRowMenu((current) => (current?.key === entry.key ? null : current));
+            } else {
+              toast.error("Couldn't restore artifact");
+            }
+          },
+          () => {
+            toast.error("Couldn't restore artifact");
+          },
+        )
+        .finally(() => setBusyAction(null));
+    },
+    [busyAction, restoreArtifact, toast],
+  );
+
+  const confirmDelete = useCallback(() => {
+    if (deleteTarget === null || busyAction !== null) return;
+    setBusyAction({ key: deleteTarget.key, action: "delete" });
+    void removeArtifact({ key: deleteTarget.key })
+      .then(
+        (result) => {
+          if (result.ok) {
+            toast.show("Deleted permanently");
+            setDeleteTarget(null);
+            setRowMenu(null);
+          } else {
+            toast.error("Couldn't delete artifact");
+          }
+        },
+        () => {
+          toast.error("Couldn't delete artifact");
+        },
+      )
+      .finally(() => setBusyAction(null));
+  }, [busyAction, deleteTarget, removeArtifact, toast]);
 
   if (entries === null) {
     if (subscription.status === "error") {
@@ -707,6 +854,16 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   }
 
   const hasQuery = query.trim().length > 0;
+  const archivedCount = entries.filter((entry) => entry.archivedAt !== null).length;
+  const hasArchived = archivedCount > 0;
+  const deleting =
+    deleteTarget !== null &&
+    busyAction?.key === deleteTarget.key &&
+    busyAction.action === "delete";
+  let filterIconColor = theme.colors.foregroundMuted;
+  if (showArchived) filterIconColor = theme.colors.accent;
+  else if (openMenu === "filter") filterIconColor = theme.colors.foreground;
+  const filterButtonState = { expanded: openMenu === "filter", pressed: showArchived };
   const groupLabel = GROUP_OPTIONS.find((option) => option.value === group)?.label ?? "Date";
   const sortLabel = SORT_OPTIONS.find((option) => option.value === sort)?.label ?? "Newest first";
   const horizontalPadding = compact ? 14 : 20;
@@ -829,6 +986,41 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
               </View>
             ) : null}
           </View>
+          <View style={styles.filterWrap}>
+            <Pressable
+              {...FILTER_BUTTON_ARIA}
+              accessibilityRole="button"
+              accessibilityLabel="Filter artifacts"
+              accessibilityState={filterButtonState}
+              aria-expanded={openMenu === "filter"}
+              hitSlop={8}
+              onPress={() => {
+                setRowMenu(null);
+                setOpenMenu(openMenu === "filter" ? null : "filter");
+              }}
+              style={styles.filterButton}
+            >
+              <Icon name="Filter" size={16} color={filterIconColor} />
+            </Pressable>
+            {openMenu === "filter" ? (
+              <View style={styles.filterMenu}>
+                <Pressable
+                  accessibilityRole="switch"
+                  accessibilityLabel="Show archived"
+                  accessibilityState={{ checked: showArchived }}
+                  aria-checked={showArchived}
+                  onPress={() => setShowArchived((value) => !value)}
+                  style={styles.filterRow}
+                >
+                  <Text style={styles.filterLabel}>Show archived</Text>
+                  <Text style={styles.filterCount}>{archivedCount}</Text>
+                  <View style={[styles.switchTrack, showArchived && styles.switchTrackOn]}>
+                    <View style={[styles.switchKnob, showArchived && styles.switchKnobOn]} />
+                  </View>
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
         </View>
       </View>
       <ScrollView style={styles.body} contentContainerStyle={styles.listContent}>
@@ -844,6 +1036,8 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
           now={now}
           hasQuery={hasQuery}
           query={query}
+          showArchived={showArchived}
+          hasArchived={hasArchived}
           onOpen={openEntry}
           onOpenMenu={openRowMenu}
           onToggleGroup={toggleGroup}
@@ -886,7 +1080,7 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
           </Modal>
         </>
       ) : null}
-      {openMenu !== null && !compact ? (
+      {openMenu !== null && (!compact || openMenu === "filter") ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close menu"
@@ -903,7 +1097,7 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
           x={rowMenu.x}
           y={rowMenu.y}
           size={screenSize}
-          removing={removingKey === rowMenuEntry.key}
+          busy={busyAction}
           onOpen={() => {
             const entry = rowMenuEntry;
             setRowMenu(null);
@@ -914,10 +1108,18 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
             setRowMenu(null);
             copyLocation(entry);
           }}
-          onRemove={() => {
+          onArchive={() => {
+            const entry = rowMenuEntry;
+            archiveEntry(entry);
+          }}
+          onRestore={() => {
+            const entry = rowMenuEntry;
+            restoreEntry(entry);
+          }}
+          onDelete={() => {
             const entry = rowMenuEntry;
             setRowMenu(null);
-            onRemove(entry);
+            setDeleteTarget(entry);
           }}
           onClose={closeRowMenu}
         />
@@ -937,7 +1139,7 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
                 missing={missing.has(rowMenuEntry.key)}
                 theme={theme}
                 styles={styles}
-                removing={removingKey === rowMenuEntry.key}
+                busy={busyAction}
                 onOpen={() => {
                   const entry = rowMenuEntry;
                   setRowMenu(null);
@@ -948,16 +1150,72 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
                   setRowMenu(null);
                   copyLocation(entry);
                 }}
-                onRemove={() => {
+                onArchive={() => {
+                  const entry = rowMenuEntry;
+                  archiveEntry(entry);
+                }}
+                onRestore={() => {
+                  const entry = rowMenuEntry;
+                  restoreEntry(entry);
+                }}
+                onDelete={() => {
                   const entry = rowMenuEntry;
                   setRowMenu(null);
-                  onRemove(entry);
+                  setDeleteTarget(entry);
                 }}
               />
             ) : null}
           </Modal.Content>
         </Modal>
       ) : null}
+      <Modal
+        title="Delete permanently?"
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteTarget(null);
+        }}
+      >
+        <Modal.Content>
+          {deleteTarget !== null ? (
+            <>
+              <Text style={styles.confirmText}>
+                Remove "{deleteTarget.title}" from the artifacts catalog? The source file or URL
+                is unaffected. This cannot be undone.
+              </Text>
+              <View style={styles.confirmActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel"
+                  accessibilityState={{ disabled: deleting }}
+                  aria-disabled={deleting}
+                  disabled={deleting}
+                  onPress={() => setDeleteTarget(null)}
+                  style={[styles.button, deleting && styles.disabledButton]}
+                >
+                  <Text style={styles.buttonText}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={deleting ? "Deleting permanently" : "Delete permanently"}
+                  accessibilityState={{ disabled: deleting }}
+                  aria-disabled={deleting}
+                  disabled={deleting}
+                  onPress={confirmDelete}
+                  style={[
+                    styles.button,
+                    styles.destructiveButton,
+                    deleting && styles.disabledButton,
+                  ]}
+                >
+                  <Text style={[styles.buttonText, styles.destructiveButtonText]}>
+                    {deleting ? "Deleting…" : "Delete permanently"}
+                  </Text>
+                </Pressable>
+              </View>
+            </>
+          ) : null}
+        </Modal.Content>
+      </Modal>
       {pendingOpen !== null && navigation !== undefined ? (
         <ArtifactOpenRunner
           request={pendingOpen}
@@ -1048,6 +1306,8 @@ function ArtifactShelves({
   now,
   hasQuery,
   query,
+  showArchived,
+  hasArchived,
   onOpen,
   onOpenMenu,
   onToggleGroup,
@@ -1064,12 +1324,24 @@ function ArtifactShelves({
   now: number;
   hasQuery: boolean;
   query: string;
+  showArchived: boolean;
+  hasArchived: boolean;
   onOpen: (entry: ArtifactEntry) => void;
   onOpenMenu: (key: string, clientX: number, clientY: number) => void;
   onToggleGroup: (id: string) => void;
   onClearSearch: () => void;
 }) {
   if (sections.length === 0) {
+    let emptyTitle = "No artifacts yet";
+    let emptyText =
+      "Save files, images, links, pull requests, and tickets from Sideboard to find them here.";
+    if (hasQuery) {
+      emptyTitle = "No matching artifacts";
+      emptyText = `Nothing matches "${query.trim()}".`;
+    } else if (!showArchived && hasArchived) {
+      emptyTitle = "No active artifacts";
+      emptyText = "Archived artifacts are hidden. Turn on Show archived to see them.";
+    }
     return (
       <View style={styles.emptyState}>
         <Icon
@@ -1077,14 +1349,8 @@ function ArtifactShelves({
           size={24}
           color={theme.colors.foregroundMuted}
         />
-        <Text style={styles.emptyTitle}>
-          {hasQuery ? "No matching artifacts" : "No artifacts yet"}
-        </Text>
-        <Text style={styles.emptyText}>
-          {hasQuery
-            ? `Nothing matches "${query.trim()}".`
-            : "Save files, images, links, pull requests, and tickets from Sideboard to find them here."}
-        </Text>
+        <Text style={styles.emptyTitle}>{emptyTitle}</Text>
+        <Text style={styles.emptyText}>{emptyText}</Text>
         {hasQuery ? (
           <Pressable
             accessibilityRole="button"
@@ -1226,6 +1492,11 @@ function ArtifactCard({
           <Text numberOfLines={1} style={styles.cardEyebrow}>
             {artifactSourceLabel(entry)}
           </Text>
+          {entry.archivedAt !== null ? (
+            <View style={styles.archivedChip}>
+              <Text style={styles.archivedChipText}>Archived</Text>
+            </View>
+          ) : null}
           {missing ? (
             <View style={styles.missingChip}>
               <Text style={styles.missingChipText}>Missing</Text>
@@ -1304,21 +1575,29 @@ function ArtifactRowMenuItems({
   missing,
   theme,
   styles,
-  removing,
+  busy,
   onOpen,
   onCopy,
-  onRemove,
+  onArchive,
+  onRestore,
+  onDelete,
 }: {
   entry: ArtifactEntry;
   missing: boolean;
   theme: PluginTheme;
   styles: Record<string, TextStyle>;
-  removing: boolean;
+  busy: BusyAction | null;
   onOpen: () => void;
   onCopy: () => void;
-  onRemove: () => void;
+  onArchive: () => void;
+  onRestore: () => void;
+  onDelete: () => void;
 }) {
   const fileKind = isFileArtifactKind(entry.kind);
+  const archived = entry.archivedAt !== null;
+  const mutating = busy !== null;
+  const archiveBusy = busy?.key === entry.key && busy.action === "archive";
+  const restoreBusy = busy?.key === entry.key && busy.action === "restore";
   return (
     <>
       {missing ? null : (
@@ -1337,12 +1616,41 @@ function ArtifactRowMenuItems({
         <Text style={styles.rowMenuItemText}>{fileKind ? "Copy path" : "Copy URL"}</Text>
       </Pressable>
       <View style={styles.rowMenuDivider} />
-      <RemoveArtifactMenuItem
-        theme={theme}
-        styles={styles}
-        removing={removing}
-        onPress={onRemove}
-      />
+      {archived ? (
+        <>
+          <RowActionMenuItem
+            label="Restore"
+            busyLabel="Restoring…"
+            icon="RotateCcw"
+            busy={restoreBusy}
+            disabled={mutating}
+            theme={theme}
+            styles={styles}
+            onPress={onRestore}
+          />
+          <RowActionMenuItem
+            label="Delete permanently…"
+            busyLabel="Deleting…"
+            icon="Trash2"
+            busy={false}
+            disabled={mutating}
+            theme={theme}
+            styles={styles}
+            onPress={onDelete}
+          />
+        </>
+      ) : (
+        <RowActionMenuItem
+          label="Archive"
+          busyLabel="Archiving…"
+          icon="Archive"
+          busy={archiveBusy}
+          disabled={mutating}
+          theme={theme}
+          styles={styles}
+          onPress={onArchive}
+        />
+      )}
     </>
   );
 }
@@ -1424,35 +1732,42 @@ function OpenMenuItem({
   );
 }
 
-function RemoveArtifactMenuItem({
+function RowActionMenuItem({
+  label,
+  busyLabel,
+  icon,
+  busy,
+  disabled,
   theme,
   styles,
-  removing,
   onPress,
 }: {
+  label: string;
+  busyLabel: string;
+  icon: string;
+  busy: boolean;
+  disabled: boolean;
   theme: PluginTheme;
   styles: Record<string, TextStyle>;
-  removing: boolean;
   onPress: () => void;
 }) {
+  const inactive = busy || disabled;
   return (
     <Pressable
       accessibilityRole="menuitem"
-      accessibilityLabel={removing ? "Removing from artifacts" : "Remove from artifacts"}
-      accessibilityState={{ disabled: removing }}
-      aria-disabled={removing}
-      disabled={removing}
+      accessibilityLabel={busy ? busyLabel : label}
+      accessibilityState={{ disabled: inactive }}
+      aria-disabled={inactive}
+      disabled={inactive}
       onPress={onPress}
       style={({ pressed }) => [
         styles.rowMenuItem,
         pressed && styles.rowMenuItemPressed,
-        removing && styles.disabledButton,
+        inactive && styles.disabledButton,
       ]}
     >
-      <Icon name="Trash2" size={14} color={theme.colors.foreground} />
-      <Text style={styles.rowMenuItemText}>
-        {removing ? "Removing…" : "Remove from artifacts"}
-      </Text>
+      <Icon name={icon} size={14} color={theme.colors.foreground} />
+      <Text style={styles.rowMenuItemText}>{busy ? busyLabel : label}</Text>
     </Pressable>
   );
 }
@@ -1465,10 +1780,12 @@ function ArtifactRowMenuLayer({
   x,
   y,
   size,
-  removing,
+  busy,
   onOpen,
   onCopy,
-  onRemove,
+  onArchive,
+  onRestore,
+  onDelete,
   onClose,
 }: {
   entry: ArtifactEntry;
@@ -1478,13 +1795,16 @@ function ArtifactRowMenuLayer({
   x: number;
   y: number;
   size: { width: number; height: number };
-  removing: boolean;
+  busy: BusyAction | null;
   onOpen: () => void;
   onCopy: () => void;
-  onRemove: () => void;
+  onArchive: () => void;
+  onRestore: () => void;
+  onDelete: () => void;
   onClose: () => void;
 }) {
-  const itemCount = missing ? 2 : 3;
+  const archived = entry.archivedAt !== null;
+  const itemCount = (missing ? 1 : 2) + (archived ? 2 : 1);
   const dividerCount = missing ? 1 : 2;
   const height =
     ROW_MENU_ITEM_HEIGHT * itemCount +
@@ -1510,10 +1830,12 @@ function ArtifactRowMenuLayer({
           missing={missing}
           theme={theme}
           styles={styles}
-          removing={removing}
+          busy={busy}
           onOpen={onOpen}
           onCopy={onCopy}
-          onRemove={onRemove}
+          onArchive={onArchive}
+          onRestore={onRestore}
+          onDelete={onDelete}
         />
       </View>
     </>
