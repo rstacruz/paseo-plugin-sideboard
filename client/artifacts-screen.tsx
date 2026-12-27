@@ -828,15 +828,15 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
       .then(
         (result) => {
           if (result.ok) {
-            toast.show("Deleted permanently");
+            toast.show("Removed permanently");
             setDeleteTarget(null);
             setRowMenu(null);
           } else {
-            toast.error("Couldn't delete artifact");
+            toast.error("Couldn't remove artifact");
           }
         },
         () => {
-          toast.error("Couldn't delete artifact");
+          toast.error("Couldn't remove artifact");
         },
       )
       .finally(() => setBusyAction(null));
@@ -1169,7 +1169,7 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
         </Modal>
       ) : null}
       <Modal
-        title="Delete permanently?"
+        title="Remove permanently?"
         open={deleteTarget !== null}
         onOpenChange={(open) => {
           if (!open && !deleting) setDeleteTarget(null);
@@ -1196,7 +1196,7 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={deleting ? "Deleting permanently" : "Delete permanently"}
+                  accessibilityLabel={deleting ? "Removing artifact" : "Remove permanently"}
                   accessibilityState={{ disabled: deleting }}
                   aria-disabled={deleting}
                   disabled={deleting}
@@ -1208,7 +1208,7 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
                   ]}
                 >
                   <Text style={[styles.buttonText, styles.destructiveButtonText]}>
-                    {deleting ? "Deleting…" : "Delete permanently"}
+                    {deleting ? "Removing…" : "Remove permanently"}
                   </Text>
                 </Pressable>
               </View>
@@ -1629,8 +1629,8 @@ function ArtifactRowMenuItems({
             onPress={onRestore}
           />
           <RowActionMenuItem
-            label="Delete permanently…"
-            busyLabel="Deleting…"
+            label="Remove permanently…"
+            busyLabel="Removing…"
             icon="Trash2"
             busy={false}
             disabled={mutating}
