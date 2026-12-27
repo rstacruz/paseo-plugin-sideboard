@@ -168,6 +168,7 @@ export class ArtifactsStore {
           fileKind && data.path ? collapseHomePath(path.dirname(data.path)) : null,
         origin: { ...data.origin },
         addedAt,
+        archivedAt: null,
       };
       const nextEntries =
         existingIndex >= 0
@@ -177,6 +178,32 @@ export class ArtifactsStore {
       this.entries = nextEntries;
       this.notify();
       return { ok: true, key, alreadySaved: existing !== undefined };
+    });
+  }
+
+  archive(key: string): Promise<{ ok: boolean }> {
+    return this.setArchived(key, true);
+  }
+
+  restore(key: string): Promise<{ ok: boolean }> {
+    return this.setArchived(key, false);
+  }
+
+  private setArchived(key: string, archived: boolean) {
+    return this.enqueue(async () => {
+      const index = this.entries.findIndex((entry) => entry.key === key);
+      if (index < 0) return { ok: true };
+      const existing = this.entries[index];
+      const isArchived = existing.archivedAt !== null;
+      if (isArchived === archived) return { ok: true };
+      const archivedAt = archived ? this.now().toISOString() : null;
+      const nextEntries = this.entries.map((entry, entryIndex) =>
+        entryIndex === index ? { ...entry, archivedAt } : entry,
+      );
+      if (!(await this.writeEntries(nextEntries))) return { ok: false };
+      this.entries = nextEntries;
+      this.notify();
+      return { ok: true };
     });
   }
 
