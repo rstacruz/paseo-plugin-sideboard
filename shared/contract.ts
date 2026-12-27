@@ -162,6 +162,12 @@ export const artifactsCheck = defineRpc({
   output: z.object({ missing: z.array(z.string()) }),
 });
 
+export const artifactsResolveOpenDirectory = defineRpc({
+  name: "artifacts.resolve-open-directory",
+  input: z.object({ directories: z.array(z.string()) }),
+  output: z.object({ directory: z.string().nullable() }),
+});
+
 export const sideboardWatch = defineSubscription({
   name: "sideboard.watch",
   input: z.object({ agentId: z.string() }),

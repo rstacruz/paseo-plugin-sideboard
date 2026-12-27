@@ -11,6 +11,7 @@ import {
   artifactRestore,
   artifactSave,
   artifactsCheck,
+  artifactsResolveOpenDirectory,
 } from "../shared/contract";
 import {
   ARTIFACT_LINKS_GROUP,
@@ -21,6 +22,7 @@ import {
   artifactGroupLabel,
   artifactKey,
   artifactLocation,
+  artifactOpenDirectories,
   artifactOpenDirectory,
   artifactSourceLabel,
   artifactTitle,
@@ -37,7 +39,7 @@ import {
   type ArtifactEntry,
   type ArtifactOrigin,
 } from "../shared/contract";
-import { checkMissing } from "../server/artifacts-content";
+import { checkMissing, resolveExistingDirectory } from "../server/artifacts-content";
 import { ArtifactsStore } from "../server/artifacts-store";
 import { collapseHomePath } from "../server/paths";
 
@@ -345,6 +347,32 @@ async function main() {
       "/home/rsc/Dev/acme",
     );
     assert.equal(artifactOpenDirectory(fileEntry), "/home/rsc/Dev/acme/mobile-app/docs/auth");
+    const worktreeEntry = {
+      ...fileEntry,
+      origin: {
+        ...ORIGIN,
+        workspaceDirectory: "/home/rsc/.paseo/worktrees/abc/branch",
+        projectRootPath: "/home/rsc/Dev/acme/mobile-app",
+      },
+    };
+    assert.deepEqual(artifactOpenDirectories(worktreeEntry), [
+      "/home/rsc/.paseo/worktrees/abc/branch",
+      "/home/rsc/Dev/acme/mobile-app",
+      "/home/rsc/Dev/acme/mobile-app/docs/auth",
+    ]);
+    assert.deepEqual(
+      artifactOpenDirectories(worktreeEntry, [
+        "/home/rsc/Dev/acme/mobile-app",
+        "/home/rsc/Dev/acme/other",
+        "  ",
+      ]),
+      [
+        "/home/rsc/.paseo/worktrees/abc/branch",
+        "/home/rsc/Dev/acme/mobile-app",
+        "/home/rsc/Dev/acme/other",
+        "/home/rsc/Dev/acme/mobile-app/docs/auth",
+      ],
+    );
     assert.equal(
       artifactOpenDirectory(
         makeEntry({
@@ -1018,6 +1046,23 @@ async function main() {
         await checkMissing([smallEntry, missingEntry, pngEntry, dirEntry, linkEntry]),
         [missingEntry.key, dirEntry.key],
       );
+
+      const mainCheckout = path.join(readsDir, "main-checkout");
+      await mkdir(mainCheckout);
+      const plainFile = path.join(readsDir, "plain.txt");
+      await writeFile(plainFile, "plain");
+      assert.equal(
+        await resolveExistingDirectory([
+          path.join(readsDir, "missing-worktree"),
+          plainFile,
+          mainCheckout,
+        ]),
+        mainCheckout,
+      );
+      assert.equal(
+        await resolveExistingDirectory([path.join(readsDir, "missing-worktree"), plainFile]),
+        null,
+      );
     }
 
     {
@@ -1042,6 +1087,7 @@ async function main() {
           "artifacts.restore",
           "artifacts.remove",
           "artifacts.check",
+          "artifacts.resolve-open-directory",
         ]) {
           assert.equal(handlers.has(name), true, `handler registered: ${name}`);
         }
@@ -1091,6 +1137,17 @@ async function main() {
             await invokeHandler(handlers, "artifacts.check", {}, { paseo: {} }),
           ),
           { missing: [] },
+        );
+        assert.deepEqual(
+          artifactsResolveOpenDirectory.output.parse(
+            await invokeHandler(
+              handlers,
+              "artifacts.resolve-open-directory",
+              { directories: [path.join(dir, "missing-worktree"), dir] },
+              { paseo: {} },
+            ),
+          ),
+          { directory: dir },
         );
         await rm(sourcePath);
         assert.deepEqual(

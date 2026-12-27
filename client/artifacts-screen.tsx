@@ -24,7 +24,7 @@ import {
   ARTIFACT_LINKS_GROUP,
   ARTIFACT_NO_WORKSPACE_GROUP,
   artifactLocation,
-  artifactOpenDirectory,
+  artifactOpenDirectories,
   artifactSourceLabel,
   artifactWorkspaceGroup,
   groupArtifacts,
@@ -36,6 +36,7 @@ import {
   artifactRemove,
   artifactRestore,
   artifactsCheck,
+  artifactsResolveOpenDirectory,
   artifactsWatch,
   sideboardPrefsSettings,
   type ArtifactEntry,
@@ -511,7 +512,9 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
   const compact = layout.compact;
   const styles = useMemo(() => createStyles(theme, compact), [theme, compact]);
   const toast = useToast();
+  const paseo = usePaseo();
   const checkMissing = useRpc(artifactsCheck);
+  const resolveOpenDirectory = useRpc(artifactsResolveOpenDirectory);
   const archiveArtifact = useRpc(artifactArchive);
   const restoreArtifact = useRpc(artifactRestore);
   const removeArtifact = useRpc(artifactRemove);
@@ -736,14 +739,47 @@ export function ArtifactsScreen({ theme, layout, navigation }: PluginScreenProps
         return;
       }
       const path = entry.path;
-      const directory = artifactOpenDirectory(entry);
-      if (path === null || directory === null || navigation === undefined) {
+      if (path === null || navigation === undefined) {
         toast.error("Couldn't open artifact");
         return;
       }
-      setPendingOpen({ entry, path, directory });
+      void (async () => {
+        const projectRoots: string[] = [];
+        if (
+          entry.origin.projectId !== null &&
+          (!entry.origin.workspaceDirectory || !entry.origin.projectRootPath)
+        ) {
+          try {
+            const { entries: workspaces } = await paseo.workspaces.list();
+            for (const workspace of workspaces) {
+              if (workspace.projectId !== entry.origin.projectId) continue;
+              const directory = workspace.projectRootPath ?? workspace.workspaceDirectory;
+              if (directory) projectRoots.push(directory);
+            }
+          } catch {
+            // Best-effort: fall back to the saved origin directories.
+          }
+        }
+        const { directory } = await resolveOpenDirectory({
+          directories: artifactOpenDirectories(entry, projectRoots),
+        });
+        return directory;
+      })().then(
+        (directory) => {
+          if (directory === null) {
+            toast.error("Couldn't open artifact");
+            return;
+          }
+          setPendingOpen({ entry, path, directory });
+        },
+        (reason) => {
+          toast.error(
+            `Couldn't open artifact: ${reason instanceof Error ? reason.message : String(reason)}`,
+          );
+        },
+      );
     },
-    [missing, navigation, openUrl, toast],
+    [missing, navigation, openUrl, paseo, resolveOpenDirectory, toast],
   );
 
   const finishOpen = useCallback(() => setPendingOpen(null), []);

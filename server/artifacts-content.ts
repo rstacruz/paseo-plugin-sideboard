@@ -17,3 +17,15 @@ export async function checkMissing(entries: readonly ArtifactEntry[]) {
   );
   return entries.flatMap((entry, index) => (flags[index] ? [entry.key] : []));
 }
+
+/** First directory in the candidate list that exists on disk */
+export async function resolveExistingDirectory(directories: readonly string[]) {
+  for (const directory of directories) {
+    try {
+      if ((await fs.stat(directory)).isDirectory()) return directory;
+    } catch {
+      // Try the next candidate.
+    }
+  }
+  return null;
+}

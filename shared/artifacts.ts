@@ -144,14 +144,30 @@ function parentDirectory(filePath: string) {
   return parent || value.slice(0, 1);
 }
 
-/** Directory to open for an artifact: workspace, project root, then path parent */
-export function artifactOpenDirectory(entry: ArtifactEntry) {
+/** Candidate directories to open for an artifact, most specific first */
+export function artifactOpenDirectories(
+  entry: ArtifactEntry,
+  projectRoots: readonly string[] = [],
+) {
+  const directories: string[] = [];
   const workspaceDirectory = entry.origin.workspaceDirectory?.trim();
-  if (workspaceDirectory) return workspaceDirectory;
+  if (workspaceDirectory) directories.push(workspaceDirectory);
   const projectRootPath = entry.origin.projectRootPath?.trim();
-  if (projectRootPath) return projectRootPath;
-  if (!isFileArtifactKind(entry.kind) || !entry.path) return null;
-  return parentDirectory(entry.path);
+  if (projectRootPath) directories.push(projectRootPath);
+  for (const projectRoot of projectRoots) {
+    const directory = projectRoot.trim();
+    if (directory) directories.push(directory);
+  }
+  if (isFileArtifactKind(entry.kind) && entry.path) {
+    const parent = parentDirectory(entry.path);
+    if (parent) directories.push(parent);
+  }
+  return [...new Set(directories)];
+}
+
+/** Directory to prefer for an artifact: workspace, project root, then path parent */
+export function artifactOpenDirectory(entry: ArtifactEntry) {
+  return artifactOpenDirectories(entry)[0] ?? null;
 }
 
 function isHttpUrl(value: string) {

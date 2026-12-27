@@ -1,4 +1,5 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { resolveExistingDirectory } from "./server/artifacts-content";
 import { ArtifactsStore } from "./server/artifacts-store";
 import { SideboardIndexRegistry } from "./server/sideboard-index";
 import {
@@ -7,6 +8,7 @@ import {
   artifactRestore,
   artifactSave,
   artifactsCheck,
+  artifactsResolveOpenDirectory,
   artifactsWatch,
   sideboardImage,
   sideboardRefresh,
@@ -63,6 +65,10 @@ export default function contribute(server: PluginServerContext) {
   server.handle(artifactRemove, ({ key }) => artifacts.remove(key));
 
   server.handle(artifactsCheck, async () => ({ missing: await artifacts.checkMissing() }));
+
+  server.handle(artifactsResolveOpenDirectory, async ({ directories }) => ({
+    directory: await resolveExistingDirectory(directories),
+  }));
 
   const removeHook = server.addHook("agent.turn.after", async (event, context) => {
     try {
