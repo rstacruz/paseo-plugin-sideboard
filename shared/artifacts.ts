@@ -1,3 +1,4 @@
+import type { PluginWorkspaceSnapshot } from "@getpaseo/plugin";
 import type {
   ArtifactCandidate,
   ArtifactEntry,
@@ -168,6 +169,72 @@ export function artifactOpenDirectories(
 /** Directory to prefer for an artifact: workspace, project root, then path parent */
 export function artifactOpenDirectory(entry: ArtifactEntry) {
   return artifactOpenDirectories(entry)[0] ?? null;
+}
+
+type WorkspaceMetadata = PluginWorkspaceSnapshot["metadata"];
+type WorkspaceMetadataValue = NonNullable<WorkspaceMetadata>[string];
+type WorkspaceMetadataObject = Exclude<
+  WorkspaceMetadataValue,
+  null | boolean | number | string | readonly unknown[]
+>;
+
+/** Metadata marking a hidden workspace created by Sideboard to host artifact files. */
+export const ARTIFACT_WORKSPACE_METADATA = {
+  "paseo-sideboard": { artifactWorkspace: true },
+} satisfies WorkspaceMetadata;
+
+export interface ArtifactWorkspaceCandidate {
+  readonly id: string;
+  readonly workspaceDirectory?: string | null;
+  readonly background?: boolean | null;
+  readonly metadata?: WorkspaceMetadata | null;
+}
+
+function comparableWorkspaceDirectory(directory: string) {
+  const value = directory.trim();
+  if (!value) return "";
+  const windows = /^[A-Za-z]:[\\/]/.test(value) || value.startsWith("\\\\");
+  if (windows) {
+    let normalized = value.replace(/[\\/]+/g, "\\");
+    if (!/^[A-Za-z]:\\$/.test(normalized)) normalized = normalized.replace(/\\+$/, "");
+    return normalized.toLowerCase();
+  }
+  const normalized = value.replace(/\/+/g, "/");
+  return normalized.length > 1 ? normalized.replace(/\/+$/, "") : normalized;
+}
+
+function isMetadataObject(value: WorkspaceMetadataValue): value is WorkspaceMetadataObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isArtifactWorkspace(workspace: Pick<ArtifactWorkspaceCandidate, "metadata">) {
+  const marker = workspace.metadata?.["paseo-sideboard"];
+  if (marker === undefined || !isMetadataObject(marker)) return false;
+  return marker["artifactWorkspace"] === true;
+}
+
+/**
+ * Reuses a visible workspace at the directory (matching `workspaces.open`), otherwise a hidden
+ * workspace created by Sideboard. Unrelated background workspaces are left alone.
+ */
+export function selectReusableWorkspace<T extends ArtifactWorkspaceCandidate>(
+  workspaces: readonly T[],
+  directory: string,
+): T | null {
+  const target = comparableWorkspaceDirectory(directory);
+  if (!target) return null;
+  const matching = workspaces.filter((workspace) => {
+    const workspaceDirectory = workspace.workspaceDirectory;
+    if (workspaceDirectory === null || workspaceDirectory === undefined) return false;
+    return comparableWorkspaceDirectory(workspaceDirectory) === target;
+  });
+  return (
+    matching.find((workspace) => workspace.background !== true) ??
+    matching.find(
+      (workspace) => workspace.background === true && isArtifactWorkspace(workspace),
+    ) ??
+    null
+  );
 }
 
 function isHttpUrl(value: string) {

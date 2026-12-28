@@ -1,5 +1,5 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import type { PluginPaseoApi, PluginScreenProps } from "@getpaseo/plugin/client";
 import {
   openExternalUrl,
   usePaseo,
@@ -23,12 +23,14 @@ import { Platform, Pressable, Text, View, type TextStyle } from "react-native";
 import {
   ARTIFACT_LINKS_GROUP,
   ARTIFACT_NO_WORKSPACE_GROUP,
+  ARTIFACT_WORKSPACE_METADATA,
   artifactLocation,
   artifactOpenDirectories,
   artifactSourceLabel,
   artifactWorkspaceGroup,
   groupArtifacts,
   isFileArtifactKind,
+  selectReusableWorkspace,
   type ArtifactGroupSection,
 } from "../shared/artifacts";
 import {
@@ -2010,6 +2012,21 @@ function OriginatedOpenRunner({
   );
 }
 
+async function resolveArtifactWorkspace(paseo: PluginPaseoApi, directory: string) {
+  const { entries } = await paseo.workspaces.list({
+    includeBackground: true,
+    filter: { cwd: directory },
+  });
+  const existing = selectReusableWorkspace(entries, directory);
+  if (existing !== null) return existing.id;
+  const handle = await paseo.workspaces.create({
+    source: { kind: "directory", path: directory },
+    background: true,
+    metadata: ARTIFACT_WORKSPACE_METADATA,
+  });
+  return handle.id;
+}
+
 function NewWorkspaceOpenRunner({
   path,
   directory,
@@ -2041,11 +2058,11 @@ function NewWorkspaceOpenRunner({
     if (startedRef.current) return;
     startedRef.current = true;
     void Promise.resolve()
-      .then(() => paseo.workspaces.open({ cwd: directory }))
+      .then(() => resolveArtifactWorkspace(paseo, directory))
       .then(
-        (handle) => {
+        (workspaceId) => {
           if (!mountedRef.current) return;
-          setPendingWorkspaceId(handle.id);
+          setPendingWorkspaceId(workspaceId);
         },
         (reason) => {
           if (!mountedRef.current) return;

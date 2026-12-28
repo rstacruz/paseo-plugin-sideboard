@@ -17,6 +17,7 @@ import {
   ARTIFACT_LINKS_GROUP,
   ARTIFACT_NO_FOLDER_GROUP,
   ARTIFACT_NO_WORKSPACE_GROUP,
+  ARTIFACT_WORKSPACE_METADATA,
   artifactDateGroup,
   artifactFolderGroup,
   artifactGroupLabel,
@@ -28,6 +29,7 @@ import {
   artifactTitle,
   artifactWorkspaceGroup,
   groupArtifacts,
+  selectReusableWorkspace,
   validateArtifactCandidate,
 } from "../shared/artifacts";
 import {
@@ -494,6 +496,71 @@ async function main() {
         }),
       ),
       "/home/rsc/Dev/acme",
+    );
+  }
+
+  {
+    assert.equal(
+      selectReusableWorkspace(
+        [
+          {
+            id: "ws_artifact",
+            workspaceDirectory: "/tmp/work",
+            background: true,
+            metadata: ARTIFACT_WORKSPACE_METADATA,
+          },
+          {
+            id: "ws_visible",
+            workspaceDirectory: "/tmp/work/",
+            background: false,
+            metadata: null,
+          },
+        ],
+        "/tmp/work",
+      )?.id,
+      "ws_visible",
+    );
+    assert.equal(
+      selectReusableWorkspace(
+        [
+          {
+            id: "ws_other_background",
+            workspaceDirectory: "/tmp/work",
+            background: true,
+            metadata: { "other-plugin": true },
+          },
+          {
+            id: "ws_artifact",
+            workspaceDirectory: "/tmp/work",
+            background: true,
+            metadata: ARTIFACT_WORKSPACE_METADATA,
+          },
+        ],
+        "/tmp/work",
+      )?.id,
+      "ws_artifact",
+    );
+    assert.equal(
+      selectReusableWorkspace(
+        [
+          { id: "ws_descendant", workspaceDirectory: "/tmp/work/docs", background: false },
+          {
+            id: "ws_unmarked",
+            workspaceDirectory: "/tmp/work",
+            background: true,
+            metadata: { "paseo-sideboard": { artifactWorkspace: false } },
+          },
+        ],
+        "/tmp/work",
+      ),
+      null,
+    );
+    assert.equal(
+      selectReusableWorkspace(
+        [{ id: "ws_windows", workspaceDirectory: "C:\\Users\\Rico\\Work\\", background: false }],
+        "c:/users/rico/work",
+      )?.id,
+      "ws_windows",
     );
   }
 
