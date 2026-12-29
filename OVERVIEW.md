@@ -1,43 +1,94 @@
-# Sideboard
+# Sideboard overview
 
-Sideboard is a sidebar panel for the conversation you are viewing. It groups pull requests, tickets, files, images, and links mentioned or produced in that conversation into five sections, so anything worth revisiting stays one click away instead of buried in chat history. It also provides a host-wide artifacts catalog for bookmarking references to those items across workspaces.
+A [Paseo](https://paseo.sh) plugin that puts everything a conversation mentions in one sidebar.
 
-## How it works
+- Pull requests, tickets, files, images, and links in one panel.
+- Live titles and status for pull requests and tickets.
+- A cross-workspace catalog for bookmarks.
 
-Sideboard reads the focused chat's timeline and updates when each turn completes. The refresh button in the panel header rescans the conversation and refetches pull request and ticket metadata.
+![Sideboard panel demo](demo/sideboard-demo.png)
 
-The Pull requests section collects GitHub, GitLab, Bitbucket, Gitea, Forgejo, Codeberg, and Azure DevOps pull and merge request URLs mentioned by the model, plus the current workspace's change request reported by Paseo. GitHub titles and states are fetched with `gh pr view`; other forges show the `owner/repo #number` reference. The Tickets section collects Linear issue URLs (`linear.app/<workspace>/issue/KEY-123`) and GitHub issue URLs (`github.com/owner/repo/issues/123`) mentioned by the model. Titles and states are fetched with the `linear` CLI (`linear issue view`) and `gh issue view`, and rows fall back to the identifier alone when a lookup is unavailable or fails.
+## Highlights
 
-The Files section collects Markdown and HTML files mentioned by the model or written or edited by completed tool calls. Sideboard resolves relative paths against the agent's working directory, expands `~/` paths, and keeps only files that exist on the daemon host. Markdown rows use the first H1 heading as the title; HTML rows use the first `<title>` element, falling back to the first `<h1>`. Untitled or unreadable files use the filename as the title. The Images section collects local image files from the conversation: screenshots and images rendered from tool results, images uploaded with a message, image files read or written by completed tool calls, and image paths mentioned by the model. Tool result images are matched back to the named source file when the producing tool call reports one, and repeats of the same file collapse into one row. Only local `png`, `jpg`, `jpeg`, `gif`, `webp`, and `svg` files are tracked.
+### Everything in one sidebar
 
-The Links section, shown last below Images, collects generic http(s) web links mentioned by the model or pasted by you. Pull request, ticket, and direct image URLs are excluded because they appear in their own sections, as are URLs inside code spans, code fences, and tool output. Tracking parameters (`utm_*`, `fbclid`, `gclid`) and fragments are stripped when deduplicating. Explicit Markdown link labels become row titles with the simplified URL beneath; bare URLs fall back to hostname above path. Page titles and favicons are never fetched.
+One panel holds the chat's pull requests, tickets, files, images, and links. It updates each turn, refresh rescans the chat, and clicking a row opens it in Paseo or your browser.
 
-## Setup
+![Sidebar panel](assets/screenshot-overview.png)
 
-Sideboard requires Paseo 0.22.4 or newer. Pull request and ticket titles are fetched on the daemon host by external CLIs, so those sections need an authenticated `gh` CLI for GitHub and the `linear` CLI signed in for Linear (browser OAuth login, or `LINEAR_API_KEY` in the daemon host environment). The [README prerequisites](https://github.com/rstacruz/paseo-plugin-sideboard#ticket-metadata-prerequisites) list the exact commands. Without these credentials, pull request and ticket rows still appear with their reference or identifier and open in your browser.
+### Live titles and status
 
-## Using the panel
+Pull requests and tickets show live titles and status, fetched with `gh` and `linear`. Without them, rows still open in your browser.
 
-Open Sideboard with Ctrl+Shift+E (Cmd+Shift+E on macOS), from the Command Center, or the workspace tab menu. Change the keys for Open Sideboard in Settings → Shortcuts. The panel follows the focused chat in the workspace. Click a file or image to open it in Paseo's file panel (its built-in image panel handles image extensions); click a pull request, ticket, or link to open it in your browser.
+![Pull requests and tickets](assets/screenshot-status.png)
 
-Pull requests render as cards with a state icon tile and status pill, a larger title (up to two lines) above `owner/repo #1234`, in green for open, grey for draft, purple for merged, and red for closed. Ticket rows show the title above `ENG-123` or `owner/repo #123` with the tracker status label; the icon is blue for open, amber for in progress, green for done, and muted for canceled or closed. The Images header has a List and Thumbnail toggle; the choice is remembered per device, thumbnails load on demand through the plugin server capped at 5 MB per image, and SVG or larger files show an icon placeholder in grid mode while remaining openable.
+### Images in view
 
-Use the three-dot button or right-click a row, card, or tile to copy, pin, unpin, bookmark an artifact, or remove an item. File and image menus offer **Copy absolute path** and, for paths inside the agent's working directory, **Copy relative path**. Pull request, ticket, and link menus offer **Copy URL**. The menu also offers **Bookmark artifact** (Bookmark icon) after Pin/Unpin, switching to **Remove bookmark** (BookmarkMinus icon) when that item is an active entry in the artifacts catalog. Archived catalog entries show **Bookmark artifact** again, and bookmarking one restores it to active; **Remove bookmark** archives the catalog entry rather than removing it permanently. Menu actions are grouped with separators. The button sits in the bottom-right corner of rows and tiles and the top-right corner of pull request cards; it is always visible on cards and tiles and on touch devices, and on hover otherwise on desktop. Pinned items stay in their section, sort above unpinned rows, and show a small pin icon beside the timestamp (or the thumbnail caption); bookmarked items show a blue Bookmark icon (`#4C8DFF`) alongside, analogous to the pin icon. Pinned and removed states are remembered per device. Each section shows up to six entries, pinned first, with a "Show more (N)" button to expand and "Show less" to collapse; expansion resets when the panel reopens. Links follows the same six-entry limit and is shown by default; collapsing it with "Show less" leaves only pinned links visible. Each row shows a compact relative timestamp at the top-right of the title line (`just now`, `30m`, `2h`, `2d`, or a short date) based on its last activity in the conversation, not on file modification or tracker update time, and it updates while the panel stays open.
+Every image the chat touched is back as thumbnails for tool results and uploads. Switch to a list anytime; the choice is saved per device.
+
+![Image thumbnails](assets/screenshot-images.png)
+
+### Pin and collapse
+
+Pinned rows stay on top, and each section shows six entries with **Show more** for the rest. Pin state is saved per device.
+
+![Pinned rows](assets/screenshot-pin.png)
+
+### One catalog for saved items
+
+Bookmark anything from any chat and find it from any workspace, grouped by folder, workspace, or date.
+
+![Artifacts catalog](assets/screenshot-artifacts.png)
+
+### Archive without deleting
+
+Archived bookmarks stay in the catalog: show them, restore them, or remove only the record.
+
+![Archived artifacts](assets/screenshot-artifacts-archive.png)
+
+## Sections
+
+Five sections cover what the chat mentions.
+
+- **Pull requests**: pull request links from GitHub, GitLab, Bitbucket, Gitea, Forgejo, Codeberg, and Azure DevOps, plus the workspace's current change request.
+- **Tickets**: Linear and GitHub issue links.
+- **Files**: Markdown and HTML files mentioned or written by completed tool calls.
+- **Images**: local images from tool results, uploads, and file reads or writes. Repeats collapse into one row.
+- **Links**: other web links from the chat. Markdown labels become titles.
+
+## Row actions
+
+Every row has a menu to open, copy, pin, bookmark, or remove it.
+
+- **Open and copy**: open files and images in Paseo, or links in your browser. Menus also copy paths and URLs.
+- **Pin**: pinned items sort first in their section and are saved per device.
+- **Bookmark**: save the item to Artifacts; removing a bookmark archives it.
+- **Remove from sideboard**: hides the row on this device. The catalog entry stays.
 
 ## Artifacts
 
-The global **Artifacts** screen is a host-wide reference catalog, accessible without a workspace from the **Artifacts** sidebar header item or the Command Center action **Artifacts: Open artifacts**; both use the Bookmark icon, as do the screen's empty-state indicator. The sidebar badge counts only active artifacts and hides at zero. Bookmark any Sideboard file, image, link, pull request, or ticket with **Bookmark artifact** in its menu; the same menu action becomes **Remove bookmark** once it is an active catalog entry. Bookmarking toasts **Bookmarked artifact** or **Couldn't bookmark artifact** on failure; **Remove bookmark** toasts **Removed bookmark** or **Couldn't remove bookmark**. Removing an item from Sideboard leaves the catalog entry in place. **Remove bookmark** archives the catalog entry instead of removing it permanently, and bookmarking an archived entry restores it to active; neither touches the source. Removing an archived entry from the artifacts screen with **Remove permanently…** removes only the catalog record, never the source.
+Artifacts is a bookmark catalog shared across all workspaces.
 
-The screen header has no artifact count: on compact/mobile the title row is hidden because the top bar already says Artifacts, while the wide layout shows just the Artifacts title. The screen supports search plus grouping by **Folder** (default; collapsed parent directory for files and images, headed **folder name** in parent path; **Links & references** for URL entries), **Workspace** (origin workspace and project, or **No workspace**), or **Date** (calendar month added), and sorting by **Newest first** (default), **Oldest first**, or **Title A–Z**. Search matches title, path or URL, folder, workspace, project, and branch. Group and sort preferences are saved per device. A borderless, transparent filter icon to the right of the Group and Sort dropdowns opens a compact popup with a **Show archived** toggle and the archived entry count. **Show archived** is off by default and hides archived entries; when on, archived cards appear in place with an **Archived** chip.
+- **Open**: the **Artifacts** item in Paseo's sidebar header, or **Artifacts: Open artifacts** in the Command Center.
+- **Bookmark**: save any file, image, link, pull request, or ticket from its menu.
+- **Find**: search, group by **Folder**, **Workspace**, or **Date**, and sort by **Newest**, **Oldest**, or **Title A–Z**.
+- **Manage**: click a card to open it, or use its menu to copy its path or URL, archive it, restore it, or remove the record permanently. **Show archived** reveals archived cards with an **Archived** chip.
+- **Storage**: stores paths, URLs, and metadata only. No files are copied. It stays on the host where it was saved and does not sync across hosts.
 
-Each group renders as a borderless shelf with a collapsible header (group icon, label, and right-aligned chevron). Entries appear as compact cards in a responsive grid inside each shelf; there is no separate detail pane. Each card has a bare kind icon, a short source label (Markdown, HTML, PNG, GitHub, Linear, or a domain such as webaim.org), the title, location metadata (workspace in folder grouping, folder in workspace grouping, both in date grouping, or workspace/project for URL entries), relative time, and a top-right three-dot actions menu. The menu offers **Open in workspace** or **Open in new workspace** for files and images depending on whether the origin workspace is live, **Open in browser** for URL entries, and **Copy path** or **Copy URL**. Active entries also offer **Archive**; archived entries offer **Restore** and **Remove permanently…**. The menu closes after an action, on outside click, or on Escape.
+## Setup
 
-Tapping a card opens the artifact directly: URL entries open in the default browser; files and images open in Paseo's file panel in the origin workspace when it is still live, or in an existing workspace at the saved workspace directory, otherwise in a hidden background workspace created there (falling back to the project root, or for older catalog entries the file's parent folder). **Archive** toasts **Archived artifact** (or **Couldn't archive artifact** on failure), and **Restore** toasts **Restored artifact** (or **Couldn't restore artifact**). **Remove permanently…** asks for confirmation, toasts **Removed permanently** (or **Couldn't remove artifact** on failure), and removes only the catalog record, never the source. There are no inline thumbnails, previews, or expanded detail panels. When archived entries are hidden and nothing else matches, the screen shows an empty state for the hidden archived entries. Missing files and images stay in their shelf with a **Missing** chip beside the source label; tapping one shows a toast, and the menu hides the open item while **Copy path** and **Archive**, **Restore**, or **Remove permanently…** still work. Missing archived files and images also show the **Missing** chip with no open action.
+Needs Paseo 0.22.4+; live metadata uses local CLIs.
 
-The artifacts catalog is reference-only: it stores paths and URLs plus the title, origin workspace/project/branch, workspace directory and project root path for new bookmarks, folder, added time, and archive state (`archivedAt`) for archived entries: never file copies, bundles, or snapshots. Older catalog entries without those directories fall back to the file's parent folder when opening a workspace. Bookmarked pull request and ticket metadata is frozen at bookmark time rather than refreshed; open the URL for current state. Bookmarking the same item again refreshes its title and origin while preserving its added date. The catalog is persisted on the daemon host at `$PASEO_HOME/plugin-data/paseo-sideboard/artifacts.json` (default `~/.paseo/plugin-data/paseo-sideboard/artifacts.json`), survives plugin reloads and workspace archival, and does not sync between hosts or devices. A malformed catalog is preserved as `artifacts.corrupt-<timestamp>.json` before replacement.
+- Open with Ctrl+Shift+E (Cmd+Shift+E on macOS) or from the Command Center.
+- Live metadata needs authenticated `gh` and `linear` CLIs.
 
-## Data access and limits
+## Notes and limits
 
-Sideboard runs on the daemon host and reads the focused conversation (messages and tool calls and results). To fetch pull request and ticket titles and states it runs the `gh` and `linear` CLIs as subprocesses with your existing CLI credentials, and those CLIs contact GitHub or Linear. Sideboard itself makes no other network requests and sends conversation content nowhere else. It reads the first 64 KiB of listed Markdown and HTML files to find titles and image files up to 5 MB for thumbnails, and it does not write or delete workspace files. The Sideboard list is built in memory while the panel is open and is not persisted, and subagent conversations are not included. The separate artifacts catalog is persisted as a reference-only JSON file at `$PASEO_HOME/plugin-data/paseo-sideboard/artifacts.json`, storing paths/URLs and captured metadata only; it never copies, moves, or deletes source files.
+Sideboard reads only the focused chat and the files it lists.
 
-Files are limited to Markdown (`.md`, `.mdx`, `.markdown`) and HTML (`.html`, `.htm`), with title detection scanning only the first 64 KiB. Remote image URLs, `data:` URIs, and arbitrary shell output paths are not tracked, and files written through shell commands are not detected. Pull requests are limited to conversation URLs and the current workspace change request; Sideboard does not query every open pull request in the repository. Tickets are limited to Linear and GitHub issue URLs mentioned in assistant messages; Jira, GitLab issues, GitHub Enterprise hosts, and bare identifiers such as `ENG-123` or `#123` are not detected. Pinning only reorders rows within their existing section; there is no manual ordering or moving items across sections.
+- Subagent chats are not included.
+- Conversation content stays on the host. Metadata comes from `gh` and `linear` with your CLI credentials; no other network calls are made.
+- Tracks Markdown and HTML files, and local PNG, JPG, GIF, WebP, and SVG images. Remote images are not tracked.
+- Pull requests appear only when linked in chat or reported as the workspace's change request.
+- Tickets are limited to Linear and GitHub issue links; Jira and GitLab issues are not detected.
+- Sideboard never writes or deletes workspace files.
