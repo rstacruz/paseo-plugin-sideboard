@@ -12,7 +12,11 @@ See [OVERVIEW.md](OVERVIEW.md) for full behavior.
 
 ## Install
 
-Install from git, then open Sideboard from the Command Center.
+Install from npm (or from git), then open Sideboard from the Command Center.
+
+```bash
+paseo plugin add npm:@rstacruz/paseo-sideboard
+```
 
 ```bash
 paseo plugin add git:rstacruz/paseo-plugin-sideboard
@@ -72,3 +76,5 @@ npm test
 - `npm run demo` regenerates the demo pages.
 - Local install: `paseo plugin install <path>`; reload with `paseo plugin reload paseo-sideboard`.
 - Catalog reset: delete `$PASEO_HOME/plugin-data/paseo-sideboard/artifacts.json` while the plugin is stopped.
+- Release: bump `package.json` and `CHANGELOG.md`, commit `Release X.Y.Z`, then
+  `git tag vX.Y.Z && git push origin vX.Y.Z`. GitHub Actions publishes with npm trusted publishing.

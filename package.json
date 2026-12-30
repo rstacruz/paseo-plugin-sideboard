@@ -1,5 +1,5 @@
 {
-  "name": "paseo-sideboard",
+  "name": "@rstacruz/paseo-sideboard",
   "version": "0.1.0",
   "description": "Sidebar panel listing pull requests, tickets, files, images, and links from the conversation, plus a host-wide artifacts catalog.",
   "license": "MIT",
@@ -8,6 +8,8 @@
     "OVERVIEW.md",
     "OVERVIEW.*.md",
     "README.md",
+    "CHANGELOG.md",
+    "demo/sideboard-demo.png",
     "index.client.ts",
     "index.client.tsx",
     "index.server.ts",
