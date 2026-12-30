@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 — 2026-12-31
+
+### Changed
+
+- npm publishing now runs from GitHub Actions via trusted publishing.
+
 ## 0.1.0 — 2026-12-31
 
 First npm release as `@rstacruz/paseo-sideboard`.
